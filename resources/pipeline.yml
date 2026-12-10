@@ -1,0 +1,56 @@
+resources:
+  pipelines:
+    bronze_silver:
+      name: ${bundle.name}_${bundle.target}_bronze_silver
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      continuous: false
+      root_path: ..
+      tags:
+        zombiehunter.internal: "true"
+      configuration:
+        zombiehunter.catalog: ${var.catalog}
+        zombiehunter.schema: ${var.schema}
+        zombiehunter.source_mode: ${var.source_mode}
+        zombiehunter.internal_node_ids: ${var.internal_node_ids}
+        zombiehunter.job_inactivity_days: ${var.job_inactivity_days}
+        zombiehunter.pipeline_inactivity_days: ${var.pipeline_inactivity_days}
+        zombiehunter.table_inactivity_days: ${var.table_inactivity_days}
+        zombiehunter.new_asset_grace_days: ${var.new_asset_grace_days}
+        zombiehunter.evidence_lag_hours: ${var.evidence_lag_hours}
+        zombiehunter.max_graph_nodes: ${var.max_graph_nodes}
+        zombiehunter.max_graph_edges: ${var.max_graph_edges}
+        zombiehunter.billing_window_days: ${var.billing_window_days}
+        zombiehunter.billing_lag_days: ${var.billing_lag_days}
+      libraries:
+        - glob:
+            include: ../src/bronze/**
+        - glob:
+            include: ../src/silver/**
+    gold:
+      name: ${bundle.name}_${bundle.target}_gold
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      continuous: false
+      root_path: ..
+      tags:
+        zombiehunter.internal: "true"
+      configuration:
+        zombiehunter.catalog: ${var.catalog}
+        zombiehunter.schema: ${var.schema}
+        zombiehunter.source_mode: ${var.source_mode}
+        zombiehunter.internal_node_ids: ${var.internal_node_ids}
+        zombiehunter.job_inactivity_days: ${var.job_inactivity_days}
+        zombiehunter.pipeline_inactivity_days: ${var.pipeline_inactivity_days}
+        zombiehunter.table_inactivity_days: ${var.table_inactivity_days}
+        zombiehunter.new_asset_grace_days: ${var.new_asset_grace_days}
+        zombiehunter.evidence_lag_hours: ${var.evidence_lag_hours}
+        zombiehunter.max_graph_nodes: ${var.max_graph_nodes}
+        zombiehunter.max_graph_edges: ${var.max_graph_edges}
+        zombiehunter.billing_window_days: ${var.billing_window_days}
+        zombiehunter.billing_lag_days: ${var.billing_lag_days}
+      libraries:
+        - glob:
+            include: ../src/gold/**

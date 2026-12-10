@@ -1,0 +1,70 @@
+{
+  "datasets": [
+    {
+      "name": "legacy",
+      "displayName": "Unused business dashboard (do not open during active-only test)",
+      "queryLines": [
+        "SELECT region,revenue FROM demo_unused_mv"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "legacy",
+      "displayName": "Unused business dashboard (do not open during active-only test)",
+      "layout": [
+        {
+          "widget": {
+            "name": "legacy_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "legacy",
+                  "fields": [
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    },
+                    {
+                      "name": "revenue",
+                      "expression": "`revenue`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "region",
+                    "displayName": "Region"
+                  },
+                  {
+                    "fieldName": "revenue",
+                    "displayName": "Revenue"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Unused business dashboard (do not open during active-only test)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+resources:
+  jobs:
+    demo_active:
+      name: ${bundle.name}_${bundle.target}_demo_active
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.demo: ${bundle.name}-${bundle.target}-${var.demo_schema}
+      tasks:
+      - task_key: workload
+        notebook_task:
+          notebook_path: ../src/demo/run_demo_workload.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            branch: active
+    demo_unused:
+      name: ${bundle.name}_${bundle.target}_demo_unused
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.demo: ${bundle.name}-${bundle.target}-${var.demo_schema}
+      tasks:
+      - task_key: workload
+        notebook_task:
+          notebook_path: ../src/demo/run_demo_workload.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            branch: unused
+    demo_dormant:
+      name: ${bundle.name}_${bundle.target}_demo_dormant
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.demo: ${bundle.name}-${bundle.target}-${var.demo_schema}
+      tasks:
+      - task_key: workload
+        notebook_task:
+          notebook_path: ../src/demo/run_demo_workload.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            branch: dormant
+    demo_shared:
+      name: ${bundle.name}_${bundle.target}_demo_shared
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.demo: ${bundle.name}-${bundle.target}-${var.demo_schema}
+      tasks:
+      - task_key: workload
+        notebook_task:
+          notebook_path: ../src/demo/run_demo_workload.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            branch: shared
+    demo_prepare:
+      name: ${bundle.name}_${bundle.target}_demo_prepare
+      max_concurrent_runs: 1
+      tags: &id001
+        zombiehunter.internal: 'true'
+      tasks:
+      - task_key: create_assets
+        notebook_task:
+          notebook_path: ../src/demo/create_demo_assets.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            schema: ${var.schema}
+            demo_rows: ${var.demo_rows}
+      - task_key: active
+        depends_on:
+        - task_key: create_assets
+        run_job_task:
+          job_id: ${resources.jobs.demo_active.id}
+      - task_key: unused
+        depends_on:
+        - task_key: active
+        run_job_task:
+          job_id: ${resources.jobs.demo_unused.id}
+      - task_key: shared
+        depends_on:
+        - task_key: unused
+        run_job_task:
+          job_id: ${resources.jobs.demo_shared.id}
+      - task_key: pause_demo
+        depends_on:
+        - task_key: shared
+        run_job_task:
+          job_id: ${resources.jobs.demo_pause.id}
+      - task_key: demo_pipeline
+        depends_on:
+        - task_key: pause_demo
+        pipeline_task:
+          pipeline_id: ${resources.pipelines.demo_pipeline.id}
+    demo_action:
+      name: ${bundle.name}_${bundle.target}_demo_action
+      max_concurrent_runs: 1
+      tags: *id001
+      parameters:
+      - name: operation
+        default: request_pause
+      - name: confirm_demo_isolation
+        default: 'false'
+      tasks:
+      - task_key: action
+        notebook_task:
+          notebook_path: ../src/actions/demo_action_notebook.py
+          base_parameters:
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            demo_job_id: ${resources.jobs.demo_pause.id}
+            operation: '{{job.parameters.operation}}'
+            evidence_lag_hours: ${var.evidence_lag_hours}
+            confirm_demo_isolation: '{{job.parameters.confirm_demo_isolation}}'
+    validate_demo_assets:
+      name: ${bundle.name}_${bundle.target}_validate_demo_assets
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.internal: 'true'
+      tasks:
+      - task_key: validate
+        notebook_task:
+          notebook_path: ../src/demo/validate_real_assets.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            active_job_id: ${resources.jobs.demo_active.id}
+            unused_job_id: ${resources.jobs.demo_unused.id}
+            dormant_job_id: ${resources.jobs.demo_dormant.id}
+            shared_job_id: ${resources.jobs.demo_shared.id}
+            demo_pipeline_id: ${resources.pipelines.demo_pipeline.id}
+            active_dashboard_id: ${resources.dashboards.demo_active_dashboard.id}
+            unused_dashboard_id: ${resources.dashboards.demo_unused_dashboard.id}
+            pause_job_id: ${resources.jobs.demo_pause.id}
+    demo_pause:
+      name: ${bundle.name}_${bundle.target}_demo_pause
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.demo: ${bundle.name}-${bundle.target}-${var.demo_schema}
+      tasks:
+      - task_key: workload
+        notebook_task:
+          notebook_path: ../src/demo/run_demo_workload.py
+          base_parameters:
+            catalog: ${var.catalog}
+            demo_schema: ${var.demo_schema}
+            demo_marker: ${bundle.name}-${bundle.target}-${var.demo_schema}
+            branch: pause_demo
+      schedule:
+        quartz_cron_expression: ${var.demo_cron}
+        timezone_id: ${var.demo_timezone}
+        pause_status: PAUSED
+  pipelines:
+    demo_pipeline:
+      name: ${bundle.name}_${bundle.target}_demo_pipeline
+      catalog: ${var.catalog}
+      schema: ${var.demo_schema}
+      serverless: true
+      continuous: false
+      root_path: ..
+      tags:
+        zombiehunter.demo: ${bundle.name}-${bundle.target}-${var.demo_schema}
+      configuration:
+        zombiehunter.catalog: ${var.catalog}
+        zombiehunter.demo_schema: ${var.demo_schema}
+      libraries:
+      - file:
+          path: ../src/demo/demo_pipeline.py

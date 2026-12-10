@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "config": {
+    "sample_questions": [
+      {
+        "id": "00000000000000000000000000000001",
+        "question": [
+          "Which assets are zombie candidates and why?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000002",
+        "question": [
+          "Which jobs are running but have unused outputs?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000003",
+        "question": [
+          "Which dead dependency chains have known potential monthly savings?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000004",
+        "question": [
+          "Why are some assets protected or unknown?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000005",
+        "question": [
+          "Which owner reviews are pending, approved or rejected?"
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000006",
+        "question": [
+          "Which recommendations have unknown costs? Explain the limitations."
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "__CATALOG__.__SCHEMA__.asset_health_gold"
+      },
+      {
+        "identifier": "__CATALOG__.__SCHEMA__.dead_dependency_chain_members_gold"
+      },
+      {
+        "identifier": "__CATALOG__.__SCHEMA__.dead_dependency_chains_gold"
+      },
+      {
+        "identifier": "__CATALOG__.__SCHEMA__.optimization_recommendations_gold"
+      },
+      {
+        "identifier": "__CATALOG__.__SCHEMA__.review_status_view"
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "id": "00000000000000000000000000000064",
+        "content": [
+          "Use only the Gold evidence. Candidates are not authorized for decommissioning. Explain detection_reason and health_status. Use optimization_recommendations_gold for per-asset estimated_monthly_savings; use dead_dependency_chains_gold for chain totals, never sum chain totals from member rows or add them to asset totals. Group monetary values by cost_currency. Null means unknown, not zero. Partial savings are known components only. Distinguish synthetic from live results. Always require human approval and verification of dependencies, ownership and schedules. Use review_status_view for current owner decisions and delivery/action status. REVIEW_REQUIRED in Gold indicates review is necessary, not the current approval decision. SIMULATED means no actual asset was changed; GATEWAY_ACCEPTED is not confirmed email delivery. Demo-action rows are explicit tests, not detected zombies."
+        ]
+      }
+    ]
+  }
+}

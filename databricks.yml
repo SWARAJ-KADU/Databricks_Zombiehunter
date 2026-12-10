@@ -1,0 +1,76 @@
+bundle:
+  name: zombiehunter_ldp_genie_apps
+  engine: direct
+  databricks_cli_version: '>= 1.3.0'
+include:
+- resources/*.yml
+variables:
+  catalog:
+    description: Existing Unity Catalog catalog
+  schema:
+    description: Dedicated destination schema
+  warehouse_id:
+    description: Existing SQL warehouse for Genie
+  source_mode:
+    description: synthetic or live
+    default: synthetic
+  internal_node_ids:
+    description: Optional comma-separated canonical IDs to exclude
+    default: ''
+  job_inactivity_days:
+    description: job inactivity days
+    default: '90'
+  pipeline_inactivity_days:
+    description: pipeline inactivity days
+    default: '90'
+  table_inactivity_days:
+    description: table inactivity days
+    default: '60'
+  new_asset_grace_days:
+    description: new asset grace days
+    default: '30'
+  evidence_lag_hours:
+    description: evidence lag hours
+    default: '48'
+  max_graph_nodes:
+    description: max graph nodes
+    default: '10000'
+  max_graph_edges:
+    description: max graph edges
+    default: '50000'
+  billing_window_days:
+    description: billing window days
+    default: '30'
+  billing_lag_days:
+    description: billing lag days
+    default: '2'
+  demo_schema:
+    description: Dedicated, empty schema for disposable demo assets (different from
+      schema)
+  app_name:
+    description: Unique lowercase app name in this workspace
+    default: zombiehunter-review
+  demo_rows:
+    description: Number of fictional sales rows (1-5000)
+    default: '100'
+  demo_cron:
+    description: Quartz schedule for disposable demo job (initially paused)
+    default: 0 0 9 ? * MON
+  demo_timezone:
+    description: Timezone for demo schedule
+    default: UTC
+  notification_mode:
+    description: inbox or webhook; synthetic data never sent externally
+    default: inbox
+  notification_secret_scope:
+    description: Optional existing secret scope for HTTPS routing gateway
+    default: ''
+  notification_secret_key:
+    description: Optional secret key containing the HTTPS URL
+    default: ''
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      sync_mode: overwrite

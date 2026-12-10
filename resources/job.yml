@@ -1,0 +1,103 @@
+resources:
+  jobs:
+    refresh:
+      name: ${bundle.name}_${bundle.target}_refresh
+      max_concurrent_runs: 1
+      tags:
+        zombiehunter.internal: 'true'
+      tasks:
+      - task_key: setup
+        notebook_task:
+          notebook_path: ../src/setup/setup_notebook.py
+          base_parameters: &id001
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+            source_mode: ${var.source_mode}
+            internal_node_ids: ${var.internal_node_ids}
+            job_inactivity_days: ${var.job_inactivity_days}
+            pipeline_inactivity_days: ${var.pipeline_inactivity_days}
+            table_inactivity_days: ${var.table_inactivity_days}
+            new_asset_grace_days: ${var.new_asset_grace_days}
+            evidence_lag_hours: ${var.evidence_lag_hours}
+            max_graph_nodes: ${var.max_graph_nodes}
+            max_graph_edges: ${var.max_graph_edges}
+            billing_window_days: ${var.billing_window_days}
+            billing_lag_days: ${var.billing_lag_days}
+      - task_key: bronze_silver
+        depends_on:
+        - task_key: setup
+        pipeline_task:
+          pipeline_id: ${resources.pipelines.bronze_silver.id}
+      - task_key: graph_analysis
+        depends_on:
+        - task_key: bronze_silver
+        notebook_task:
+          notebook_path: ../src/graph/graph_analysis_notebook.py
+          base_parameters: *id001
+      - task_key: gold
+        depends_on:
+        - task_key: graph_analysis
+        pipeline_task:
+          pipeline_id: ${resources.pipelines.gold.id}
+      - task_key: review_requests
+        notebook_task:
+          notebook_path: ../src/actions/review_notebook.py
+          base_parameters:
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+            source_mode: ${var.source_mode}
+            max_graph_nodes: ${var.max_graph_nodes}
+        depends_on:
+        - task_key: gold
+      - task_key: publish_reviews
+        notebook_task:
+          notebook_path: ../src/actions/publish_review_view.py
+          base_parameters:
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+        depends_on:
+        - task_key: review_requests
+      - task_key: notify
+        notebook_task:
+          notebook_path: ../src/actions/notify_notebook.py
+          base_parameters:
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+            notification_mode: ${var.notification_mode}
+            notification_secret_scope: ${var.notification_secret_scope}
+            notification_secret_key: ${var.notification_secret_key}
+            max_graph_nodes: ${var.max_graph_nodes}
+            evidence_lag_hours: ${var.evidence_lag_hours}
+        depends_on:
+        - task_key: publish_reviews
+    simulate_approved:
+      name: ${bundle.name}_${bundle.target}_simulate_approved
+      max_concurrent_runs: 1
+      tags: &id002
+        zombiehunter.internal: 'true'
+      tasks:
+      - task_key: simulate
+        notebook_task:
+          notebook_path: ../src/actions/simulate_approved.py
+          base_parameters:
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+            source_mode: ${var.source_mode}
+    validate_scenarios:
+      name: ${bundle.name}_${bundle.target}_validate_scenarios
+      max_concurrent_runs: 1
+      tags: *id002
+      tasks:
+      - task_key: validate
+        notebook_task:
+          notebook_path: ../src/demo/validate_scenarios.py
+          base_parameters:
+            project_root: ${workspace.file_path}
+            catalog: ${var.catalog}
+            schema: ${var.schema}
+            source_mode: ${var.source_mode}

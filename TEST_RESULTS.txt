@@ -1,0 +1,89 @@
+ZombieHunter — submission test evidence (10 December 2026)
+
+A. Local self-check of this submission revision
+39 tests passed: 34 inherited tests plus 5 deployment/portability regression tests.
+Checks cover graph/review algorithms, pricing fixture arithmetic, Python compile,
+YAML/JSON/resource references, unique global resource keys, recursive pipeline globs,
+protection-tag compatibility, and two consecutive Genie namespace renderings in a
+temporary copy. This is not a Databricks runtime or independent-workspace install test.
+
+B. Runtime evidence for the uploaded working predecessor
+Evidence source: installer-provided console outputs and confirmations during deployment.
+No workspace URL, user identity, warehouse ID, run ID or private logs are included.
+
+Directly observed in supplied logs:
+- CLI bundle validation passed (initial warning corrected to workspace.sync_mode).
+- Core selective deployment created two pipelines and refresh job.
+- Synthetic validation job TERMINATED SUCCESS twice (before the protection-tag fix).
+  Its assertions cover 17 asset classifications, deleted asset exclusion, cycles,
+  five-member dead chain, signed billing and $84.50 conditional monthly chain savings,
+  unknown prices and unique owner review requests.
+- Actual demo preparation TERMINATED SUCCESS after valid UC tag key correction.
+- Partial full deployment created all three dashboards, app resource and remaining jobs;
+  Genie initially rejected unsorted table identifiers. The renderer was corrected.
+- App CLI reported successful Streamlit startup; installer provided a UI screenshot.
+- Guard rejected a pause request while the disposable schedule was already paused;
+  the subsequent explicit pause-request run TERMINATED SUCCESS after manual unpause.
+- All ten required system tables returned AVAILABLE in a one-record access check.
+
+Installer-confirmed / advanced through walkthrough, not independently verified by logs:
+- Initial core refresh success and table/view creation; post-fix regression checks.
+- Subsequent Genie, dashboard, review, simulation, actual pause/rollback and live-mode
+  walkthrough steps. Detailed outputs for these steps were not supplied; rerun or
+  inspect the actual results before treating them as formally verified runtime passes.
+
+C. Remaining acceptance checks
+- Fresh installation of this final archive in an independent Databricks workspace,
+  including CLI validation, all staged deployment commands and both validation jobs.
+- The workload protection-tag compatibility addition has only static/local test coverage.
+- Confirm actual Genie answers, app approval authorization and audit history, and
+  schedule pause/rollback against the disposable job only.
+- Confirm live refresh, dashboard namespace and lineage/billing results; historical
+  coverage and storage pricing are uncertified. Do not fabricate coverage or savings.
+- External notification delivery is optional and not verified; no production executor.
+
+D. Local test output
+test_dynamic_policy_config (test_bundle.BundleTests.test_dynamic_policy_config) ... ok
+test_genie_gold_sources (test_bundle.BundleTests.test_genie_gold_sources) ... ok
+test_required_variables_have_no_default (test_bundle.BundleTests.test_required_variables_have_no_default) ... ok
+test_resource_paths (test_bundle.BundleTests.test_resource_paths) ... ok
+test_sequential_job (test_bundle.BundleTests.test_sequential_job) ... ok
+test_yaml_variable_references (test_bundle.BundleTests.test_yaml_variable_references) ... ok
+test_coverage_stale_or_duplicate (test_graph_logic.GraphTests.test_coverage_stale_or_duplicate) ... ok
+test_cycles_multiple_roots_and_singleton (test_graph_logic.GraphTests.test_cycles_multiple_roots_and_singleton) ... ok
+test_dormant_and_no_output (test_graph_logic.GraphTests.test_dormant_and_no_output) ... ok
+test_missing_coverage_positive_evidence (test_graph_logic.GraphTests.test_missing_coverage_positive_evidence) ... ok
+test_protected_tag_upstream (test_graph_logic.GraphTests.test_protected_tag_upstream) ... ok
+test_recent_refresh_not_business_use (test_graph_logic.GraphTests.test_recent_refresh_not_business_use) ... ok
+test_reverse_bfs_cycle_and_long_chain (test_graph_logic.GraphTests.test_reverse_bfs_cycle_and_long_chain) ... ok
+test_self_loop (test_graph_logic.GraphTests.test_self_loop) ... ok
+test_shared_job_protected (test_graph_logic.GraphTests.test_shared_job_protected) ... ok
+test_shared_source_active_and_dead_branch (test_graph_logic.GraphTests.test_shared_source_active_and_dead_branch) ... ok
+test_uncertain_boundary_and_grace (test_graph_logic.GraphTests.test_uncertain_boundary_and_grace) ... ok
+test_unfinished_and_unknown_age (test_graph_logic.GraphTests.test_unfinished_and_unknown_age) ... ok
+test_active_workload_not_savings (test_pricing_reference.PricingReference.test_active_workload_not_savings) ... ok
+test_pipeline_attribution_once (test_pricing_reference.PricingReference.test_pipeline_attribution_once) ... ok
+test_signed_history_and_price_change (test_pricing_reference.PricingReference.test_signed_history_and_price_change) ... ok
+test_all_resource_references_resolve (test_review_and_demo.IntegrationWiring.test_all_resource_references_resolve) ... ok
+test_app_and_notebook_syntax (test_review_and_demo.IntegrationWiring.test_app_and_notebook_syntax) ... ok
+test_app_is_user_authorized_and_limited (test_review_and_demo.IntegrationWiring.test_app_is_user_authorized_and_limited) ... ok
+test_dashboard_contracts (test_review_and_demo.IntegrationWiring.test_dashboard_contracts) ... ok
+test_real_demo_pipeline_separate_schema (test_review_and_demo.IntegrationWiring.test_real_demo_pipeline_separate_schema) ... ok
+test_remediation_allowlist_and_simulated_only (test_review_and_demo.IntegrationWiring.test_remediation_allowlist_and_simulated_only) ... ok
+test_only_tagged_scheduled_demo_job (test_review_and_demo.ReviewPolicyTests.test_only_tagged_scheduled_demo_job) ... ok
+test_resolve_only_unique_direct_owner (test_review_and_demo.ReviewPolicyTests.test_resolve_only_unique_direct_owner) ... ok
+test_stable_review_id_across_refresh (test_review_and_demo.ReviewPolicyTests.test_stable_review_id_across_refresh) ... ok
+test_compile (test_source_contracts.SourceContracts.test_compile) ... ok
+test_mock_source_columns (test_source_contracts.SourceContracts.test_mock_source_columns) ... ok
+test_no_hardcoded_original_namespace (test_source_contracts.SourceContracts.test_no_hardcoded_original_namespace) ... ok
+test_unique_top_level_dataset_names (test_source_contracts.SourceContracts.test_unique_top_level_dataset_names) ... ok
+test_genie_sort_and_rerender (test_submission.SubmissionTests.test_genie_sort_and_rerender) ... ok
+test_portable_dev_target (test_submission.SubmissionTests.test_portable_dev_target) ... ok
+test_protection_tag_compatibility (test_submission.SubmissionTests.test_protection_tag_compatibility) ... ok
+test_recursive_pipeline_globs (test_submission.SubmissionTests.test_recursive_pipeline_globs) ... ok
+test_unique_resource_keys (test_submission.SubmissionTests.test_unique_resource_keys) ... ok
+
+----------------------------------------------------------------------
+Ran 39 tests in 2.441s
+
+OK

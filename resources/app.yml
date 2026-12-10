@@ -1,0 +1,33 @@
+resources:
+  apps:
+    review_app:
+      name: ${var.app_name}
+      description: ZombieHunter owner inbox and evidence explorer
+      source_code_path: ../app
+      user_api_scopes:
+      - sql
+      config:
+        env:
+        - name: CATALOG
+          value: ${var.catalog}
+        - name: SCHEMA
+          value: ${var.schema}
+        - name: DATABRICKS_WAREHOUSE_ID
+          value: ${var.warehouse_id}
+        - name: EVIDENCE_LAG_HOURS
+          value: ${var.evidence_lag_hours}
+      resources:
+      - name: warehouse
+        sql_warehouse:
+          id: ${var.warehouse_id}
+          permission: CAN_USE
+      - name: reviews
+        uc_securable:
+          securable_full_name: ${var.catalog}.${var.schema}.review_requests
+          securable_type: TABLE
+          permission: MODIFY
+      - name: audit
+        uc_securable:
+          securable_full_name: ${var.catalog}.${var.schema}.action_history
+          securable_type: TABLE
+          permission: SELECT

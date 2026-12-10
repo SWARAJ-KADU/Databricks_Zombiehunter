@@ -1,0 +1,470 @@
+{
+  "datasets": [
+    {
+      "name": "recommendations",
+      "displayName": "Zombie recommendations",
+      "queryLines": [
+        "SELECT asset_name, asset_type, zombie_category, recommended_action, estimated_monthly_savings, cost_currency, cost_quality, source_mode FROM optimization_recommendations_gold ORDER BY estimated_monthly_savings DESC NULLS LAST"
+      ]
+    },
+    {
+      "name": "health",
+      "displayName": "Asset health",
+      "queryLines": [
+        "SELECT asset_id, health_status, detection_reason, protection_seed_id FROM asset_health_gold ORDER BY health_status,asset_id"
+      ]
+    },
+    {
+      "name": "chains",
+      "displayName": "Dead chains",
+      "queryLines": [
+        "SELECT chain_id, chain_asset_count, chain_status, estimated_monthly_savings, cost_currency, savings_coverage FROM dead_dependency_chains_gold"
+      ]
+    },
+    {
+      "name": "savings",
+      "displayName": "Conditional savings by currency",
+      "queryLines": [
+        "SELECT cost_currency, source_mode, SUM(estimated_monthly_savings) AS known_monthly_savings, SUM(estimated_annual_savings) AS known_annual_savings FROM optimization_recommendations_gold WHERE estimated_monthly_savings IS NOT NULL GROUP BY cost_currency,source_mode"
+      ]
+    },
+    {
+      "name": "reviews",
+      "displayName": "Owner review status",
+      "queryLines": [
+        "SELECT asset_id, recommended_action, source_mode, decision, notification_status, action_status FROM review_status_view"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "recommendations",
+      "displayName": "Zombie recommendations",
+      "layout": [
+        {
+          "widget": {
+            "name": "recommendations_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "asset_name",
+                      "expression": "`asset_name`"
+                    },
+                    {
+                      "name": "asset_type",
+                      "expression": "`asset_type`"
+                    },
+                    {
+                      "name": "zombie_category",
+                      "expression": "`zombie_category`"
+                    },
+                    {
+                      "name": "recommended_action",
+                      "expression": "`recommended_action`"
+                    },
+                    {
+                      "name": "estimated_monthly_savings",
+                      "expression": "`estimated_monthly_savings`"
+                    },
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "cost_quality",
+                      "expression": "`cost_quality`"
+                    },
+                    {
+                      "name": "source_mode",
+                      "expression": "`source_mode`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "asset_name",
+                    "displayName": "Asset Name"
+                  },
+                  {
+                    "fieldName": "asset_type",
+                    "displayName": "Asset Type"
+                  },
+                  {
+                    "fieldName": "zombie_category",
+                    "displayName": "Zombie Category"
+                  },
+                  {
+                    "fieldName": "recommended_action",
+                    "displayName": "Recommended Action"
+                  },
+                  {
+                    "fieldName": "estimated_monthly_savings",
+                    "displayName": "Estimated Monthly Savings"
+                  },
+                  {
+                    "fieldName": "cost_currency",
+                    "displayName": "Cost Currency"
+                  },
+                  {
+                    "fieldName": "cost_quality",
+                    "displayName": "Cost Quality"
+                  },
+                  {
+                    "fieldName": "source_mode",
+                    "displayName": "Source Mode"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Zombie recommendations"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "health",
+      "displayName": "Asset health",
+      "layout": [
+        {
+          "widget": {
+            "name": "health_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "health",
+                  "fields": [
+                    {
+                      "name": "asset_id",
+                      "expression": "`asset_id`"
+                    },
+                    {
+                      "name": "health_status",
+                      "expression": "`health_status`"
+                    },
+                    {
+                      "name": "detection_reason",
+                      "expression": "`detection_reason`"
+                    },
+                    {
+                      "name": "protection_seed_id",
+                      "expression": "`protection_seed_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "asset_id",
+                    "displayName": "Asset Id"
+                  },
+                  {
+                    "fieldName": "health_status",
+                    "displayName": "Health Status"
+                  },
+                  {
+                    "fieldName": "detection_reason",
+                    "displayName": "Detection Reason"
+                  },
+                  {
+                    "fieldName": "protection_seed_id",
+                    "displayName": "Protection Seed Id"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Asset health"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "chains",
+      "displayName": "Dead chains",
+      "layout": [
+        {
+          "widget": {
+            "name": "chains_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "chains",
+                  "fields": [
+                    {
+                      "name": "chain_id",
+                      "expression": "`chain_id`"
+                    },
+                    {
+                      "name": "chain_asset_count",
+                      "expression": "`chain_asset_count`"
+                    },
+                    {
+                      "name": "chain_status",
+                      "expression": "`chain_status`"
+                    },
+                    {
+                      "name": "estimated_monthly_savings",
+                      "expression": "`estimated_monthly_savings`"
+                    },
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "savings_coverage",
+                      "expression": "`savings_coverage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "chain_id",
+                    "displayName": "Chain Id"
+                  },
+                  {
+                    "fieldName": "chain_asset_count",
+                    "displayName": "Chain Asset Count"
+                  },
+                  {
+                    "fieldName": "chain_status",
+                    "displayName": "Chain Status"
+                  },
+                  {
+                    "fieldName": "estimated_monthly_savings",
+                    "displayName": "Estimated Monthly Savings"
+                  },
+                  {
+                    "fieldName": "cost_currency",
+                    "displayName": "Cost Currency"
+                  },
+                  {
+                    "fieldName": "savings_coverage",
+                    "displayName": "Savings Coverage"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Dead chains"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "savings",
+      "displayName": "Conditional savings by currency",
+      "layout": [
+        {
+          "widget": {
+            "name": "savings_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "savings",
+                  "fields": [
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "source_mode",
+                      "expression": "`source_mode`"
+                    },
+                    {
+                      "name": "known_monthly_savings",
+                      "expression": "`known_monthly_savings`"
+                    },
+                    {
+                      "name": "known_annual_savings",
+                      "expression": "`known_annual_savings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cost_currency",
+                    "displayName": "Cost Currency"
+                  },
+                  {
+                    "fieldName": "source_mode",
+                    "displayName": "Source Mode"
+                  },
+                  {
+                    "fieldName": "known_monthly_savings",
+                    "displayName": "Known Monthly Savings"
+                  },
+                  {
+                    "fieldName": "known_annual_savings",
+                    "displayName": "Known Annual Savings"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Conditional savings by currency"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "reviews",
+      "displayName": "Owner review status",
+      "layout": [
+        {
+          "widget": {
+            "name": "reviews_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "reviews",
+                  "fields": [
+                    {
+                      "name": "asset_id",
+                      "expression": "`asset_id`"
+                    },
+                    {
+                      "name": "recommended_action",
+                      "expression": "`recommended_action`"
+                    },
+                    {
+                      "name": "source_mode",
+                      "expression": "`source_mode`"
+                    },
+                    {
+                      "name": "decision",
+                      "expression": "`decision`"
+                    },
+                    {
+                      "name": "notification_status",
+                      "expression": "`notification_status`"
+                    },
+                    {
+                      "name": "action_status",
+                      "expression": "`action_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "asset_id",
+                    "displayName": "Asset Id"
+                  },
+                  {
+                    "fieldName": "recommended_action",
+                    "displayName": "Recommended Action"
+                  },
+                  {
+                    "fieldName": "source_mode",
+                    "displayName": "Source Mode"
+                  },
+                  {
+                    "fieldName": "decision",
+                    "displayName": "Decision"
+                  },
+                  {
+                    "fieldName": "notification_status",
+                    "displayName": "Notification Status"
+                  },
+                  {
+                    "fieldName": "action_status",
+                    "displayName": "Action Status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Owner review status"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}
