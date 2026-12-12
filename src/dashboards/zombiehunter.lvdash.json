@@ -4,43 +4,637 @@
       "name": "recommendations",
       "displayName": "Zombie recommendations",
       "queryLines": [
-        "SELECT asset_name, asset_type, zombie_category, recommended_action, estimated_monthly_savings, cost_currency, cost_quality, source_mode FROM optimization_recommendations_gold ORDER BY estimated_monthly_savings DESC NULLS LAST"
+        "SELECT asset_name, asset_type, zombie_category, recommended_action, estimated_monthly_savings, cost_currency, cost_quality, source_mode, owner FROM workspace.zombiehunter.optimization_recommendations_gold ORDER BY estimated_monthly_savings DESC NULLS LAST"
       ]
     },
     {
-      "name": "health",
-      "displayName": "Asset health",
+      "name": "kpi",
+      "displayName": "Asset optimization KPIs",
       "queryLines": [
-        "SELECT asset_id, health_status, detection_reason, protection_seed_id FROM asset_health_gold ORDER BY health_status,asset_id"
-      ]
-    },
-    {
-      "name": "chains",
-      "displayName": "Dead chains",
-      "queryLines": [
-        "SELECT chain_id, chain_asset_count, chain_status, estimated_monthly_savings, cost_currency, savings_coverage FROM dead_dependency_chains_gold"
-      ]
-    },
-    {
-      "name": "savings",
-      "displayName": "Conditional savings by currency",
-      "queryLines": [
-        "SELECT cost_currency, source_mode, SUM(estimated_monthly_savings) AS known_monthly_savings, SUM(estimated_annual_savings) AS known_annual_savings FROM optimization_recommendations_gold WHERE estimated_monthly_savings IS NOT NULL GROUP BY cost_currency,source_mode"
-      ]
-    },
-    {
-      "name": "reviews",
-      "displayName": "Owner review status",
-      "queryLines": [
-        "SELECT asset_id, recommended_action, source_mode, decision, notification_status, action_status FROM review_status_view"
+        "WITH known_cost_currency AS (\n",
+        "SELECT cost_currency FROM workspace.zombiehunter.optimization_recommendations_gold WHERE estimated_monthly_savings IS NOT NULL AND cost_currency IS NOT NULL AND cost_quality <> 'UNAVAILABLE' GROUP BY cost_currency ORDER BY SUM(estimated_monthly_savings) DESC LIMIT 1\n",
+        ")\n",
+        "SELECT r.asset_id, r.asset_name, r.asset_type, r.zombie_category, r.recommended_action, r.estimated_monthly_savings, r.cost_currency, r.cost_quality, r.source_mode, r.owner, v.decision,\n",
+        "CASE WHEN r.zombie_category IS NOT NULL THEN r.asset_id END AS unused_asset_id,\n",
+        "CASE WHEN v.decision = 'PENDING' THEN r.asset_id END AS pending_asset_id,\n",
+        "CASE WHEN r.cost_currency = k.cost_currency AND r.cost_quality <> 'UNAVAILABLE' THEN r.estimated_monthly_savings END AS known_monthly_savings\n",
+        "FROM workspace.zombiehunter.optimization_recommendations_gold r LEFT JOIN workspace.zombiehunter.review_status_view v ON r.asset_id = v.asset_id LEFT JOIN known_cost_currency k ON (1=1)"
       ]
     }
   ],
   "pages": [
     {
       "name": "recommendations",
-      "displayName": "Zombie recommendations",
+      "displayName": "ZombieHunter – Asset Optimization Dashboard",
       "layout": [
+        {
+          "widget": {
+            "name": "page_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## ZombieHunter – Asset Optimization Dashboard\n",
+                "Cloud cost optimization and asset governance monitoring for Databricks workspace assets."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_assets",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "total_assets",
+                      "expression": "COUNT(DISTINCT `asset_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Assets",
+                "showTitle": true,
+                "description": "Distinct assets with optimization recommendations"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_assets",
+                  "displayName": "Total Assets",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "style": {
+                    "fontWeight": 600,
+                    "fontSize": 26
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_unused_assets",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "unused_assets",
+                      "expression": "COUNT(DISTINCT `unused_asset_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Unused Assets",
+                "showTitle": true,
+                "description": "Assets classified with a zombie category"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "unused_assets",
+                  "displayName": "Unused Assets",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "style": {
+                    "fontWeight": 600,
+                    "fontSize": 26
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_monthly_savings",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "monthly_savings",
+                      "expression": "SUM(`known_monthly_savings`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Potential Monthly Savings (USD)",
+                "showTitle": true,
+                "description": "Known-cost assets only; currencies are never combined"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "monthly_savings",
+                  "displayName": "Potential Monthly Savings",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "style": {
+                    "fontWeight": 600,
+                    "fontSize": 26
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_pending_reviews",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "pending_reviews",
+                      "expression": "COUNT(DISTINCT `pending_asset_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Pending Reviews",
+                "showTitle": true,
+                "description": "Recommendations awaiting an owner decision"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "pending_reviews",
+                  "displayName": "Pending Reviews",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "style": {
+                    "fontWeight": 600,
+                    "fontSize": 26
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "asset_type_filter",
+            "queries": [
+              {
+                "name": "rec_domain",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "asset_type",
+                      "expression": "`asset_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "kpi_domain",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "asset_type",
+                      "expression": "`asset_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Asset Type",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "asset_type",
+                    "queryName": "rec_domain",
+                    "displayName": "Asset Type"
+                  },
+                  {
+                    "fieldName": "asset_type",
+                    "queryName": "kpi_domain",
+                    "displayName": "Asset Type"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "zombie_category_filter",
+            "queries": [
+              {
+                "name": "rec_domain",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "zombie_category",
+                      "expression": "`zombie_category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "kpi_domain",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "zombie_category",
+                      "expression": "`zombie_category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Zombie Category",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "zombie_category",
+                    "queryName": "rec_domain",
+                    "displayName": "Zombie Category"
+                  },
+                  {
+                    "fieldName": "zombie_category",
+                    "queryName": "kpi_domain",
+                    "displayName": "Zombie Category"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "recommended_action_filter",
+            "queries": [
+              {
+                "name": "rec_domain",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "recommended_action",
+                      "expression": "`recommended_action`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "kpi_domain",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "recommended_action",
+                      "expression": "`recommended_action`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Recommended Action",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "recommended_action",
+                    "queryName": "rec_domain",
+                    "displayName": "Recommended Action"
+                  },
+                  {
+                    "fieldName": "recommended_action",
+                    "queryName": "kpi_domain",
+                    "displayName": "Recommended Action"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_currency_filter",
+            "queries": [
+              {
+                "name": "rec_domain",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "kpi_domain",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Cost Currency",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "cost_currency",
+                    "queryName": "rec_domain",
+                    "displayName": "Cost Currency"
+                  },
+                  {
+                    "fieldName": "cost_currency",
+                    "queryName": "kpi_domain",
+                    "displayName": "Cost Currency"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "source_mode_filter",
+            "queries": [
+              {
+                "name": "rec_domain",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "source_mode",
+                      "expression": "`source_mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "kpi_domain",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "source_mode",
+                      "expression": "`source_mode`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Source Mode",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "source_mode",
+                    "queryName": "rec_domain",
+                    "displayName": "Source Mode"
+                  },
+                  {
+                    "fieldName": "source_mode",
+                    "queryName": "kpi_domain",
+                    "displayName": "Source Mode"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "owner_filter",
+            "queries": [
+              {
+                "name": "rec_domain",
+                "query": {
+                  "datasetName": "recommendations",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "kpi_domain",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Owner",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "owner",
+                    "queryName": "rec_domain",
+                    "displayName": "Owner"
+                  },
+                  {
+                    "fieldName": "owner",
+                    "queryName": "kpi_domain",
+                    "displayName": "Owner"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 3,
+            "height": 2
+          }
+        },
         {
           "widget": {
             "name": "recommendations_table",
@@ -124,347 +718,127 @@
                     "fieldName": "source_mode",
                     "displayName": "Source Mode"
                   }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Zombie recommendations"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 7
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "name": "health",
-      "displayName": "Asset health",
-      "layout": [
-        {
-          "widget": {
-            "name": "health_table",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "health",
-                  "fields": [
-                    {
-                      "name": "asset_id",
-                      "expression": "`asset_id`"
-                    },
-                    {
-                      "name": "health_status",
-                      "expression": "`health_status`"
-                    },
-                    {
-                      "name": "detection_reason",
-                      "expression": "`detection_reason`"
-                    },
-                    {
-                      "name": "protection_seed_id",
-                      "expression": "`protection_seed_id`"
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 4
                     }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "asset_id",
-                    "displayName": "Asset Id"
-                  },
-                  {
-                    "fieldName": "health_status",
-                    "displayName": "Health Status"
-                  },
-                  {
-                    "fieldName": "detection_reason",
-                    "displayName": "Detection Reason"
-                  },
-                  {
-                    "fieldName": "protection_seed_id",
-                    "displayName": "Protection Seed Id"
                   }
                 ]
               },
+              "displayRowNumbers": false,
+              "rowsPerPage": 25,
+              "freezeUpToColumnNumber": 1,
               "frame": {
+                "title": "Optimization Recommendations",
                 "showTitle": true,
-                "title": "Asset health"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 7
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "name": "chains",
-      "displayName": "Dead chains",
-      "layout": [
-        {
-          "widget": {
-            "name": "chains_table",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "chains",
-                  "fields": [
-                    {
-                      "name": "chain_id",
-                      "expression": "`chain_id`"
-                    },
-                    {
-                      "name": "chain_asset_count",
-                      "expression": "`chain_asset_count`"
-                    },
-                    {
-                      "name": "chain_status",
-                      "expression": "`chain_status`"
-                    },
-                    {
-                      "name": "estimated_monthly_savings",
-                      "expression": "`estimated_monthly_savings`"
-                    },
-                    {
-                      "name": "cost_currency",
-                      "expression": "`cost_currency`"
-                    },
-                    {
-                      "name": "savings_coverage",
-                      "expression": "`savings_coverage`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "chain_id",
-                    "displayName": "Chain Id"
-                  },
-                  {
-                    "fieldName": "chain_asset_count",
-                    "displayName": "Chain Asset Count"
-                  },
-                  {
-                    "fieldName": "chain_status",
-                    "displayName": "Chain Status"
-                  },
-                  {
-                    "fieldName": "estimated_monthly_savings",
-                    "displayName": "Estimated Monthly Savings"
-                  },
-                  {
-                    "fieldName": "cost_currency",
-                    "displayName": "Cost Currency"
-                  },
-                  {
-                    "fieldName": "savings_coverage",
-                    "displayName": "Savings Coverage"
-                  }
-                ]
+                "description": "Sorted by estimated monthly savings (high to low)"
               },
-              "frame": {
-                "showTitle": true,
-                "title": "Dead chains"
+              "data": {
+                "queryName": "main_query"
               }
             }
           },
           "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 7
+            "x": 3,
+            "y": 5,
+            "width": 9,
+            "height": 12
           }
         }
       ],
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "name": "savings",
-      "displayName": "Conditional savings by currency",
-      "layout": [
-        {
-          "widget": {
-            "name": "savings_table",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "savings",
-                  "fields": [
-                    {
-                      "name": "cost_currency",
-                      "expression": "`cost_currency`"
-                    },
-                    {
-                      "name": "source_mode",
-                      "expression": "`source_mode`"
-                    },
-                    {
-                      "name": "known_monthly_savings",
-                      "expression": "`known_monthly_savings`"
-                    },
-                    {
-                      "name": "known_annual_savings",
-                      "expression": "`known_annual_savings`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "cost_currency",
-                    "displayName": "Cost Currency"
-                  },
-                  {
-                    "fieldName": "source_mode",
-                    "displayName": "Source Mode"
-                  },
-                  {
-                    "fieldName": "known_monthly_savings",
-                    "displayName": "Known Monthly Savings"
-                  },
-                  {
-                    "fieldName": "known_annual_savings",
-                    "displayName": "Known Annual Savings"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Conditional savings by currency"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 7
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "name": "reviews",
-      "displayName": "Owner review status",
-      "layout": [
-        {
-          "widget": {
-            "name": "reviews_table",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "reviews",
-                  "fields": [
-                    {
-                      "name": "asset_id",
-                      "expression": "`asset_id`"
-                    },
-                    {
-                      "name": "recommended_action",
-                      "expression": "`recommended_action`"
-                    },
-                    {
-                      "name": "source_mode",
-                      "expression": "`source_mode`"
-                    },
-                    {
-                      "name": "decision",
-                      "expression": "`decision`"
-                    },
-                    {
-                      "name": "notification_status",
-                      "expression": "`notification_status`"
-                    },
-                    {
-                      "name": "action_status",
-                      "expression": "`action_status`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "asset_id",
-                    "displayName": "Asset Id"
-                  },
-                  {
-                    "fieldName": "recommended_action",
-                    "displayName": "Recommended Action"
-                  },
-                  {
-                    "fieldName": "source_mode",
-                    "displayName": "Source Mode"
-                  },
-                  {
-                    "fieldName": "decision",
-                    "displayName": "Decision"
-                  },
-                  {
-                    "fieldName": "notification_status",
-                    "displayName": "Notification Status"
-                  },
-                  {
-                    "fieldName": "action_status",
-                    "displayName": "Action Status"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Owner review status"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 7
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS"
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
-  ]
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#E6E9EA",
+        "dark": "#1E2931"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#15181C"
+      },
+      "widgetBorderColor": {
+        "light": "#F3F5F6",
+        "dark": "#21292F"
+      },
+      "fontColor": {
+        "light": "#1A2127",
+        "dark": "#EEF0F2"
+      },
+      "selectionColor": {
+        "light": "#0E7AB9",
+        "dark": "#41ADEC"
+      },
+      "visualizationColors": [
+        "#A6CEE3",
+        "#1F78B4",
+        "#B2DF8A",
+        "#33A02C",
+        "#FB9A99",
+        "#E31A1C",
+        "#FDBF6F",
+        "#FF7F00",
+        "#CAB2D6",
+        "#6A3D9A",
+        "#FFFF99",
+        "#B15928"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "fontFamily": "Inter",
+      "widgetPadding": 16,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 16,
+      "widgetShadow": 50,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#1A2127",
+            "dark": "#EEF0F2"
+          },
+          "fontSize": 14,
+          "fontWeight": 400
+        },
+        "widgetTitle": {
+          "fontSize": 16,
+          "fontWeight": 500
+        },
+        "widgetDescription": {
+          "fontSize": 14,
+          "fontWeight": 400
+        },
+        "fieldTitle": {
+          "fontColor": {
+            "light": "#31373D",
+            "dark": "#D6D8DA"
+          },
+          "fontSize": 13,
+          "fontWeight": 400
+        },
+        "fieldValue": {
+          "fontColor": {
+            "light": "#31373D",
+            "dark": "#D6D8DA"
+          },
+          "fontSize": 13,
+          "fontWeight": 400
+        }
+      },
+      "gridLineColor": {
+        "light": "#D6D7D8",
+        "dark": "#3C3E42"
+      },
+      "axisLineColor": {
+        "light": "#B0B4B6",
+        "dark": "#555E64"
+      }
+    },
+    "applyModeEnabled": false
+  }
 }
