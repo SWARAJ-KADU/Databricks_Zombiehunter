@@ -82,6 +82,41 @@ printf 'Selected SQL warehouse ID: %s\n' "$BUNDLE_VAR_warehouse_id"
 step 'Bootstrap evaluation catalog and schemas using SQL'
 "$PY" scripts/bootstrap_namespace.py
 
+step 'Persist bundle variables'
+
+mkdir -p .databricks/bundle/dev
+
+cat > .databricks/bundle/dev/variable-overrides.json <<EOF
+{
+    "catalog": "$BUNDLE_VAR_catalog",
+    "schema": "$BUNDLE_VAR_schema",
+    "demo_schema": "$BUNDLE_VAR_demo_schema",
+    "warehouse_id": "$BUNDLE_VAR_warehouse_id",
+    "source_mode": "$BUNDLE_VAR_source_mode",
+    "notification_mode": "$BUNDLE_VAR_notification_mode",
+    "app_name": "$BUNDLE_VAR_app_name"
+}
+EOF
+
+step 'Generate App configuration'
+
+cat > app/app.yaml <<EOF
+command: ["streamlit", "run", "app.py"]
+
+env:
+  - name: CATALOG
+    value: "$BUNDLE_VAR_catalog"
+
+  - name: SCHEMA
+    value: "$BUNDLE_VAR_schema"
+
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: warehouse
+
+  - name: EVIDENCE_LAG_HOURS
+    value: "${BUNDLE_VAR_evidence_lag_hours:-48}"
+EOF
+
 step 'Render Genie and validate bundle'
 "$PY" scripts/render_genie.py
 db bundle validate -t dev
