@@ -4,7 +4,20 @@
       "name": "recommendations",
       "displayName": "Zombie recommendations",
       "queryLines": [
-        "SELECT asset_name, asset_type, zombie_category, recommended_action, estimated_monthly_savings, cost_currency, cost_quality, source_mode, owner FROM optimization_recommendations_gold ORDER BY estimated_monthly_savings DESC NULLS LAST"
+        "SELECT\n",
+        "  asset_name,\n",
+        "  asset_type,\n",
+        "  zombie_category,\n",
+        "  recommended_action,\n",
+        "  estimated_monthly_savings,\n",
+        "  cost_currency,\n",
+        "  cost_quality,\n",
+        "  source_mode,\n",
+        "  owner\n",
+        "FROM\n",
+        "  optimization_recommendations_gold\n",
+        "ORDER BY\n",
+        "  estimated_monthly_savings DESC NULLS LAST"
       ]
     },
     {
@@ -12,13 +25,171 @@
       "displayName": "Asset optimization KPIs",
       "queryLines": [
         "WITH known_cost_currency AS (\n",
-        "SELECT cost_currency FROM optimization_recommendations_gold WHERE estimated_monthly_savings IS NOT NULL AND cost_currency IS NOT NULL AND cost_quality <> 'UNAVAILABLE' GROUP BY cost_currency ORDER BY SUM(estimated_monthly_savings) DESC LIMIT 1\n",
+        "  SELECT\n",
+        "    cost_currency\n",
+        "  FROM\n",
+        "    optimization_recommendations_gold\n",
+        "  WHERE\n",
+        "    estimated_monthly_savings IS NOT NULL\n",
+        "    AND cost_currency IS NOT NULL\n",
+        "    AND cost_quality <> 'UNAVAILABLE'\n",
+        "  GROUP BY\n",
+        "    cost_currency\n",
+        "  ORDER BY\n",
+        "    SUM(estimated_monthly_savings) DESC\n",
+        "  LIMIT 1\n",
         ")\n",
-        "SELECT r.asset_id, r.asset_name, r.asset_type, r.zombie_category, r.recommended_action, r.estimated_monthly_savings, r.cost_currency, r.cost_quality, r.source_mode, r.owner, v.decision,\n",
-        "CASE WHEN r.zombie_category IS NOT NULL THEN r.asset_id END AS unused_asset_id,\n",
-        "CASE WHEN v.decision = 'PENDING' THEN r.asset_id END AS pending_asset_id,\n",
-        "CASE WHEN r.cost_currency = k.cost_currency AND r.cost_quality <> 'UNAVAILABLE' THEN r.estimated_monthly_savings END AS known_monthly_savings\n",
-        "FROM optimization_recommendations_gold r LEFT JOIN review_status_view v ON r.asset_id = v.asset_id LEFT JOIN known_cost_currency k ON (1=1)"
+        "SELECT\n",
+        "  r.asset_id,\n",
+        "  r.asset_name,\n",
+        "  r.asset_type,\n",
+        "  r.zombie_category,\n",
+        "  r.recommended_action,\n",
+        "  r.estimated_monthly_savings,\n",
+        "  r.cost_currency,\n",
+        "  r.cost_quality,\n",
+        "  r.source_mode,\n",
+        "  r.owner,\n",
+        "  v.decision,\n",
+        "  CASE\n",
+        "    WHEN r.zombie_category IS NOT NULL THEN r.asset_id\n",
+        "  END AS unused_asset_id,\n",
+        "  CASE\n",
+        "    WHEN v.decision = 'PENDING' THEN r.asset_id\n",
+        "  END AS pending_asset_id,\n",
+        "  CASE\n",
+        "    WHEN\n",
+        "      r.cost_currency = k.cost_currency\n",
+        "      AND r.cost_quality <> 'UNAVAILABLE'\n",
+        "    THEN\n",
+        "      r.estimated_monthly_savings\n",
+        "  END AS known_monthly_savings\n",
+        "FROM\n",
+        "  optimization_recommendations_gold r\n",
+        "    LEFT JOIN review_status_view v\n",
+        "      ON r.asset_id = v.asset_id\n",
+        "    LEFT JOIN known_cost_currency k\n",
+        "      ON (1 = 1)"
+      ]
+    },
+    {
+      "name": "7c80a8d1",
+      "displayName": "Asset Optimization Review and Zombie Asset Summary Dataset",
+      "queryLines": [
+        "WITH base AS (\n",
+        "  SELECT\n",
+        "    r.asset_id,\n",
+        "    r.asset_name,\n",
+        "    r.asset_type,\n",
+        "    COALESCE(r.owner, 'UNASSIGNED') AS owner,\n",
+        "    r.zombie_category,\n",
+        "    r.recommended_action,\n",
+        "    r.estimated_monthly_savings,\n",
+        "    r.cost_currency,\n",
+        "    r.cost_quality,\n",
+        "    r.source_mode,\n",
+        "    COALESCE(v.decision, 'NO_REQUEST') AS review_decision,\n",
+        "    CASE\n",
+        "      WHEN r.cost_quality <> 'UNAVAILABLE' THEN r.estimated_monthly_savings\n",
+        "    END AS known_savings\n",
+        "  FROM\n",
+        "    optimization_recommendations_gold r\n",
+        "      LEFT JOIN review_status_view v\n",
+        "        ON r.asset_id = v.asset_id\n",
+        ")\n",
+        "SELECT\n",
+        "  owner,\n",
+        "  asset_name,\n",
+        "  asset_type,\n",
+        "  zombie_category,\n",
+        "  recommended_action,\n",
+        "  estimated_monthly_savings,\n",
+        "  cost_currency,\n",
+        "  cost_quality,\n",
+        "  source_mode,\n",
+        "  review_decision,\n",
+        "  COUNT(*) OVER (PARTITION BY owner) AS owner_assets,\n",
+        "  SUM(\n",
+        "    CASE\n",
+        "      WHEN zombie_category IS NOT NULL THEN 1\n",
+        "      ELSE 0\n",
+        "    END\n",
+        "  ) OVER (PARTITION BY owner) AS owner_zombie_assets,\n",
+        "  SUM(\n",
+        "    CASE\n",
+        "      WHEN review_decision = 'PENDING' THEN 1\n",
+        "      ELSE 0\n",
+        "    END\n",
+        "  ) OVER (PARTITION BY owner) AS owner_pending_reviews,\n",
+        "  SUM(known_savings) OVER (PARTITION BY owner, cost_currency) AS owner_known_savings,\n",
+        "  ROUND(\n",
+        "    100 * known_savings / NULLIF(SUM(known_savings) OVER (PARTITION BY owner, cost_currency), 0),\n",
+        "    1\n",
+        "  ) AS pct_of_owner_savings\n",
+        "FROM\n",
+        "  base\n",
+        "ORDER BY\n",
+        "  owner_known_savings DESC NULLS LAST,\n",
+        "  owner,\n",
+        "  estimated_monthly_savings DESC NULLS LAST"
+      ]
+    },
+    {
+      "name": "owner_assets",
+      "displayName": "Owner and asset relationship",
+      "queryLines": [
+        "WITH base AS (\n",
+        "  SELECT\n",
+        "    r.asset_id,\n",
+        "    r.asset_name,\n",
+        "    r.asset_type,\n",
+        "    COALESCE(r.owner, 'UNASSIGNED') AS owner,\n",
+        "    r.zombie_category,\n",
+        "    r.recommended_action,\n",
+        "    r.estimated_monthly_savings,\n",
+        "    r.cost_currency,\n",
+        "    r.cost_quality,\n",
+        "    r.source_mode,\n",
+        "    COALESCE(v.decision, 'NO_REQUEST') AS review_decision,\n",
+        "    CASE\n",
+        "      WHEN r.cost_quality <> 'UNAVAILABLE' THEN r.estimated_monthly_savings\n",
+        "    END AS known_savings\n",
+        "  FROM\n",
+        "    optimization_recommendations_gold r\n",
+        "      LEFT JOIN review_status_view v\n",
+        "        ON r.asset_id = v.asset_id\n",
+        ")\n",
+        "SELECT\n",
+        "  owner,\n",
+        "  asset_name,\n",
+        "  asset_type,\n",
+        "  zombie_category,\n",
+        "  recommended_action,\n",
+        "  estimated_monthly_savings,\n",
+        "  cost_currency,\n",
+        "  cost_quality,\n",
+        "  source_mode,\n",
+        "  review_decision,\n",
+        "  COUNT(*) OVER (PARTITION BY owner) AS owner_assets,\n",
+        "  SUM(\n",
+        "    CASE\n",
+        "      WHEN zombie_category IS NOT NULL THEN 1\n",
+        "      ELSE 0\n",
+        "    END\n",
+        "  ) OVER (PARTITION BY owner) AS owner_zombie_assets,\n",
+        "  SUM(\n",
+        "    CASE\n",
+        "      WHEN review_decision = 'PENDING' THEN 1\n",
+        "      ELSE 0\n",
+        "    END\n",
+        "  ) OVER (PARTITION BY owner) AS owner_pending_reviews,\n",
+        "  SUM(known_savings) OVER (PARTITION BY owner, cost_currency) AS owner_known_savings,\n",
+        "  ROUND(\n",
+        "    100 * known_savings / NULLIF(SUM(known_savings) OVER (PARTITION BY owner, cost_currency), 0),\n",
+        "    1\n",
+        "  ) AS pct_of_owner_savings\n",
+        "FROM\n",
+        "  base"
       ]
     }
   ],
@@ -274,26 +445,51 @@
             "name": "asset_type_filter",
             "queries": [
               {
-                "name": "rec_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_asset_type",
                 "query": {
                   "datasetName": "recommendations",
                   "fields": [
                     {
                       "name": "asset_type",
                       "expression": "`asset_type`"
+                    },
+                    {
+                      "name": "asset_type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "kpi_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_asset_type",
                 "query": {
                   "datasetName": "kpi",
                   "fields": [
                     {
                       "name": "asset_type",
                       "expression": "`asset_type`"
+                    },
+                    {
+                      "name": "asset_type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_asset_type",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "asset_type",
+                      "expression": "`asset_type`"
+                    },
+                    {
+                      "name": "asset_type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -302,22 +498,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Asset Type",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Asset Type",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "asset_type",
-                    "queryName": "rec_domain",
-                    "displayName": "Asset Type"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_asset_type"
                   },
                   {
                     "fieldName": "asset_type",
-                    "queryName": "kpi_domain",
-                    "displayName": "Asset Type"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_asset_type"
+                  },
+                  {
+                    "fieldName": "asset_type",
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_asset_type"
                   }
                 ]
               }
@@ -335,26 +536,51 @@
             "name": "zombie_category_filter",
             "queries": [
               {
-                "name": "rec_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_zombie_category",
                 "query": {
                   "datasetName": "recommendations",
                   "fields": [
                     {
                       "name": "zombie_category",
                       "expression": "`zombie_category`"
+                    },
+                    {
+                      "name": "zombie_category_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "kpi_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_zombie_category",
                 "query": {
                   "datasetName": "kpi",
                   "fields": [
                     {
                       "name": "zombie_category",
                       "expression": "`zombie_category`"
+                    },
+                    {
+                      "name": "zombie_category_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_zombie_category",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "zombie_category",
+                      "expression": "`zombie_category`"
+                    },
+                    {
+                      "name": "zombie_category_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -363,22 +589,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Zombie Category",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Zombie Category",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "zombie_category",
-                    "queryName": "rec_domain",
-                    "displayName": "Zombie Category"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_zombie_category"
                   },
                   {
                     "fieldName": "zombie_category",
-                    "queryName": "kpi_domain",
-                    "displayName": "Zombie Category"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_zombie_category"
+                  },
+                  {
+                    "fieldName": "zombie_category",
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_zombie_category"
                   }
                 ]
               }
@@ -396,26 +627,51 @@
             "name": "recommended_action_filter",
             "queries": [
               {
-                "name": "rec_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_recommended_action",
                 "query": {
                   "datasetName": "recommendations",
                   "fields": [
                     {
                       "name": "recommended_action",
                       "expression": "`recommended_action`"
+                    },
+                    {
+                      "name": "recommended_action_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "kpi_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_recommended_action",
                 "query": {
                   "datasetName": "kpi",
                   "fields": [
                     {
                       "name": "recommended_action",
                       "expression": "`recommended_action`"
+                    },
+                    {
+                      "name": "recommended_action_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_recommended_action",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "recommended_action",
+                      "expression": "`recommended_action`"
+                    },
+                    {
+                      "name": "recommended_action_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -424,22 +680,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Recommended Action",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Recommended Action",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "recommended_action",
-                    "queryName": "rec_domain",
-                    "displayName": "Recommended Action"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_recommended_action"
                   },
                   {
                     "fieldName": "recommended_action",
-                    "queryName": "kpi_domain",
-                    "displayName": "Recommended Action"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_recommended_action"
+                  },
+                  {
+                    "fieldName": "recommended_action",
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_recommended_action"
                   }
                 ]
               }
@@ -457,26 +718,51 @@
             "name": "cost_currency_filter",
             "queries": [
               {
-                "name": "rec_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_cost_currency",
                 "query": {
                   "datasetName": "recommendations",
                   "fields": [
                     {
                       "name": "cost_currency",
                       "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "cost_currency_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "kpi_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_cost_currency",
                 "query": {
                   "datasetName": "kpi",
                   "fields": [
                     {
                       "name": "cost_currency",
                       "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "cost_currency_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_cost_currency",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "cost_currency_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -485,22 +771,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Cost Currency",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Cost Currency",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "cost_currency",
-                    "queryName": "rec_domain",
-                    "displayName": "Cost Currency"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_cost_currency"
                   },
                   {
                     "fieldName": "cost_currency",
-                    "queryName": "kpi_domain",
-                    "displayName": "Cost Currency"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_cost_currency"
+                  },
+                  {
+                    "fieldName": "cost_currency",
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_cost_currency"
                   }
                 ]
               }
@@ -518,26 +809,51 @@
             "name": "source_mode_filter",
             "queries": [
               {
-                "name": "rec_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_source_mode",
                 "query": {
                   "datasetName": "recommendations",
                   "fields": [
                     {
                       "name": "source_mode",
                       "expression": "`source_mode`"
+                    },
+                    {
+                      "name": "source_mode_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "kpi_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_source_mode",
                 "query": {
                   "datasetName": "kpi",
                   "fields": [
                     {
                       "name": "source_mode",
                       "expression": "`source_mode`"
+                    },
+                    {
+                      "name": "source_mode_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_source_mode",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "source_mode",
+                      "expression": "`source_mode`"
+                    },
+                    {
+                      "name": "source_mode_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -546,22 +862,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Source Mode",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Source Mode",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "source_mode",
-                    "queryName": "rec_domain",
-                    "displayName": "Source Mode"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_source_mode"
                   },
                   {
                     "fieldName": "source_mode",
-                    "queryName": "kpi_domain",
-                    "displayName": "Source Mode"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_source_mode"
+                  },
+                  {
+                    "fieldName": "source_mode",
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_source_mode"
                   }
                 ]
               }
@@ -579,26 +900,51 @@
             "name": "owner_filter",
             "queries": [
               {
-                "name": "rec_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_owner",
                 "query": {
                   "datasetName": "recommendations",
                   "fields": [
                     {
                       "name": "owner",
                       "expression": "`owner`"
+                    },
+                    {
+                      "name": "owner_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
                 }
               },
               {
-                "name": "kpi_domain",
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_owner",
                 "query": {
                   "datasetName": "kpi",
                   "fields": [
                     {
                       "name": "owner",
                       "expression": "`owner`"
+                    },
+                    {
+                      "name": "owner_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_owner",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "name": "owner_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -607,22 +953,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Owner",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Owner",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "owner",
-                    "queryName": "rec_domain",
-                    "displayName": "Owner"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd1921bc0aa91c8f168_owner"
                   },
                   {
                     "fieldName": "owner",
-                    "queryName": "kpi_domain",
-                    "displayName": "Owner"
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f6e62cc11cd3b31e36a21cfa9f61_owner"
+                  },
+                  {
+                    "fieldName": "owner",
+                    "queryName": "dashboards/01f1f6e62cc11be7bb313efa06efd167/datasets/01f1f71011fc138a95cd2b2477fa95cd_owner"
                   }
                 ]
               }
@@ -677,12 +1028,32 @@
                       "expression": "`source_mode`"
                     }
                   ],
-                  "disaggregated": true
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`estimated_monthly_savings`"
+                    }
+                  ]
                 }
               }
             ],
             "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Optimization Recommendations",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Sorted by estimated monthly savings (high to low)",
+                  "fields": []
+                }
+              },
               "version": 2,
+              "displayRowNumbers": false,
+              "rowsPerPage": 25,
+              "freezeUpToColumnNumber": 1,
               "widgetType": "table",
               "encodings": {
                 "columns": [
@@ -728,14 +1099,6 @@
                   }
                 ]
               },
-              "displayRowNumbers": false,
-              "rowsPerPage": 25,
-              "freezeUpToColumnNumber": 1,
-              "frame": {
-                "title": "Optimization Recommendations",
-                "showTitle": true,
-                "description": "Sorted by estimated monthly savings (high to low)"
-              },
               "data": {
                 "queryName": "main_query"
               }
@@ -745,7 +1108,180 @@
             "x": 3,
             "y": 5,
             "width": 9,
-            "height": 12
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "owner_assets_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "owner_assets",
+                  "fields": [
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "name": "asset_name",
+                      "expression": "`asset_name`"
+                    },
+                    {
+                      "name": "asset_type",
+                      "expression": "`asset_type`"
+                    },
+                    {
+                      "name": "zombie_category",
+                      "expression": "`zombie_category`"
+                    },
+                    {
+                      "name": "recommended_action",
+                      "expression": "`recommended_action`"
+                    },
+                    {
+                      "name": "estimated_monthly_savings",
+                      "expression": "`estimated_monthly_savings`"
+                    },
+                    {
+                      "name": "cost_currency",
+                      "expression": "`cost_currency`"
+                    },
+                    {
+                      "name": "cost_quality",
+                      "expression": "`cost_quality`"
+                    },
+                    {
+                      "name": "pct_of_owner_savings",
+                      "expression": "`pct_of_owner_savings`"
+                    },
+                    {
+                      "name": "review_decision",
+                      "expression": "`review_decision`"
+                    },
+                    {
+                      "name": "owner_assets",
+                      "expression": "`owner_assets`"
+                    },
+                    {
+                      "name": "owner_zombie_assets",
+                      "expression": "`owner_zombie_assets`"
+                    },
+                    {
+                      "name": "owner_pending_reviews",
+                      "expression": "`owner_pending_reviews`"
+                    },
+                    {
+                      "name": "owner_known_savings",
+                      "expression": "`owner_known_savings`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`owner_known_savings`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Asset Ownership and Review Accountability",
+                  "fields": []
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Who owns each asset, what it could save, and whether the owner has acted. Currencies are never combined."
+                }
+              },
+              "displayRowNumbers": false,
+              "freezeUpToColumnNumber": 2,
+              "rowsPerPage": 25,
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "owner",
+                    "displayName": "Owner"
+                  },
+                  {
+                    "fieldName": "asset_name",
+                    "displayName": "Asset"
+                  },
+                  {
+                    "fieldName": "asset_type",
+                    "displayName": "Asset Type"
+                  },
+                  {
+                    "fieldName": "zombie_category",
+                    "displayName": "Zombie Category"
+                  },
+                  {
+                    "fieldName": "recommended_action",
+                    "displayName": "Recommended Action"
+                  },
+                  {
+                    "fieldName": "estimated_monthly_savings",
+                    "displayName": "Monthly Savings"
+                  },
+                  {
+                    "fieldName": "cost_currency",
+                    "displayName": "Currency"
+                  },
+                  {
+                    "fieldName": "cost_quality",
+                    "displayName": "Cost Quality"
+                  },
+                  {
+                    "fieldName": "pct_of_owner_savings",
+                    "displayName": "% of Owner Savings"
+                  },
+                  {
+                    "fieldName": "review_decision",
+                    "displayName": "Review Decision"
+                  },
+                  {
+                    "fieldName": "owner_assets",
+                    "displayName": "Owner's Assets"
+                  },
+                  {
+                    "fieldName": "owner_zombie_assets",
+                    "displayName": "Owner's Zombies"
+                  },
+                  {
+                    "fieldName": "owner_pending_reviews",
+                    "displayName": "Owner's Pending Reviews"
+                  },
+                  {
+                    "fieldName": "owner_known_savings",
+                    "displayName": "Owner's Known Savings"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 13
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 11,
+            "width": 9,
+            "height": 6
           }
         }
       ],
