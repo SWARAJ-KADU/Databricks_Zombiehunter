@@ -44,26 +44,42 @@ All workspace-specific values come from bundle variables or the Databricks SDK/r
    - Monitoring schema: `hackathon.zombiehunter` (synthetic metadata, Bronze/Silver/Gold, graph results and review/audit tables)
    - Disposable demo schema: `hackathon.zombiehunter_demo` (real sample tables and pipeline outputs; required for action isolation)
 
-   The installer creates missing catalog/schema objects automatically and reuses existing ones only for dedicated fresh evaluation with empty target schemas. The installing identity needs `CREATE CATALOG` on the metastore if the catalog is absent, and `USE CATALOG` / `CREATE SCHEMA` if schemas are absent, plus permissions to create the required tables, views and pipelines. Catalog creation requires suitable managed storage in the destination environment. If creation is restricted, ask the organizer to provision the namespace or supply an authorized existing catalog and two distinct empty schemas using `BUNDLE_VAR_catalog`, `BUNDLE_VAR_schema` and `BUNDLE_VAR_demo_schema`. The DAB itself remains variable-driven as required by the playbook. Never use an existing business schema. Jobs, pipelines, Genie, dashboards and the app are workspace resources, not objects inside a UC schema.
+   The installer calls `scripts/bootstrap_namespace.py` before bundle validation/deployment. It executes `CREATE CATALOG IF NOT EXISTS` and `CREATE SCHEMA IF NOT EXISTS` on the selected SQL warehouse via the authenticated Databricks SQL Statement Execution API, waits for each statement to succeed, and checks both dedicated schemas with `SHOW TABLES`. It does not use the direct `databricks catalogs create` or `databricks schemas create` commands. Existing schemas are accepted only for dedicated fresh evaluation when no tables/views are visible to the installing identity, which must have full visibility. The installing identity needs `CREATE CATALOG` on the metastore if the catalog is absent, and `USE CATALOG` / `CREATE SCHEMA` if schemas are absent, plus permissions to create the required tables, views and pipelines. Catalog creation requires suitable managed storage in the destination environment. If creation is restricted, ask the organizer to provision the namespace or supply an authorized existing catalog and two distinct empty schemas using `BUNDLE_VAR_catalog`, `BUNDLE_VAR_schema` and `BUNDLE_VAR_demo_schema`. The DAB itself remains variable-driven as required by the playbook. Never use an existing business schema. Jobs, pipelines, Genie, dashboards and the app are workspace resources, not objects inside a UC schema.
 
-   The installer automatically selects the first valid SQL warehouse ID returned by `databricks warehouses list -o json`, even if multiple warehouses exist. No manual warehouse input is required. An explicit `BUNDLE_VAR_warehouse_id` always takes precedence. If no warehouse is listed, the installer stops with an error. The selected warehouse must be authorized for evaluation, compatible with Genie and Apps, and the evaluator needs `CAN USE`. If necessary, override the selected ID with an approved warehouse. Discovery uses Python, not jq. If the default app name is taken, set `BUNDLE_VAR_app_name` to an unused lowercase/hyphenated name. Do not set other policy overrides or a local dev variable override file for the default evaluation.
+   The installer automatically selects the first valid SQL warehouse ID returned by `databricks warehouses list -o json`, even if multiple warehouses exist. No manual warehouse input is required. An explicit `BUNDLE_VAR_warehouse_id` always takes precedence. If no warehouse is listed, the installer stops with an error. The selected warehouse must be authorized for evaluation, compatible with Genie and Apps, and the evaluator needs `CAN USE`. If necessary, override the selected ID with an approved warehouse. Discovery uses Python, not jq. If the default app name is taken, set `BUNDLE_VAR_app_name` to an unused lowercase/hyphenated name. Do not set other policy overrides or supply a pre-existing local dev variable override file for a fresh installation. The installer generates its own override file after the namespace checks.
 3. From the extracted project root run:
    ```bash
    bash installer.sh
    ```
-   No warehouse ID or namespace input is required when using the defaults. The script checks CLI/Python, authentication and warehouse, creates missing namespaces, verifies that the two target schemas are empty, enforces synthetic/inbox mode and default policy variables, renders the Genie namespace, validates the bundle, deploys and runs core monitoring, creates disposable demo assets, deploys remaining resources, executes both runtime validation jobs, starts the owner app and checks its running state. It stops at the first failed stage. It does not grant broad permissions, run real pause/rollback operations, or destroy resources. Namespace creation is not rolled back on failure.
+   No warehouse ID or namespace input is required when using the defaults. The script checks CLI/Python, authentication and warehouse, executes the SQL bootstrap helper to create missing namespaces and verify that the two target schemas are empty, enforces synthetic/inbox mode and default policy variables, persists the resolved bundle variables in `.databricks/bundle/dev/variable-overrides.json`, generates `app/app.yaml` with the App runtime environment, renders the Genie namespace, validates the bundle, deploys and runs core monitoring, creates disposable demo assets, deploys remaining resources, executes both runtime validation jobs, starts the owner app and checks its running state. It stops at the first failed stage. It does not grant broad permissions, run real pause/rollback operations, or destroy resources. Namespace creation is not rolled back on failure.
 4. When the script completes, open Genie **ZombieHunter**, the optimization dashboard and the app as the installing user. Verify the expected results below. App RUNNING status does not establish that user authorization and SQL access work; test the app interactively. Follow `DEMO_RUNBOOK.md` only for explicitly approved, isolated real-action demonstrations.
+
+### Persistent configuration
+
+The installer generates two local configuration files using the destination workspace values before bundle validation and deployment:
+
+| File | Purpose |
+|---|---|
+| `.databricks/bundle/dev/variable-overrides.json` | Stores `catalog`, `schema`, `demo_schema`, `warehouse_id`, `source_mode`, `notification_mode` and `app_name` for later CLI commands targeting `dev`. |
+| `app/app.yaml` | Supplies `CATALOG`, `SCHEMA`, `DATABRICKS_WAREHOUSE_ID` (via `valueFrom: warehouse`) and `EVIDENCE_LAG_HOURS` to the deployed Streamlit App. |
+
+The shell exports are temporary. Bundle commands in a later terminal can reuse the override file as long as the same project directory is on persistent storage. Authenticate to the same destination workspace with the same identity/profile and use the same target. CLI `--var` arguments and `BUNDLE_VAR_*` environment variables take precedence over the file; avoid conflicting overrides. The App receives its own environment from the generated `app/app.yaml`, not from the installer shell. `resources/app.yml` must retain the named `warehouse` resource and its `CAN_USE` permission, with `id: ${var.warehouse_id}`; do not duplicate the environment configuration in its `config.env` block.
+
+Do not submit the generated `.databricks/` directory, warehouse IDs, credentials or a workspace-specific generated `app/app.yaml`. Keep the original portable App YAML template in the source ZIP. The generated configuration belongs only to the destination installation.
 
 ### Manual installation and recovery (equivalent commands)
 
-If Bash is unavailable, or an installation stops, use these commands from the same extracted directory with the same profile and variables. The installer intentionally rejects non-empty schemas on a fresh run; after a partial install, inspect the failed stage and existing bundle state and resume manually. Do not blindly rerun the installer, delete schemas, or change the bundle variables to recover. Only resume against the verified, dedicated schemas for this deployment. If a fresh deployment is needed, use an independent workspace or a separately isolated bundle deployment; do not repoint an existing deployment at new schemas without reviewing its state.
+If Bash is unavailable, or an installation stops, use these commands from the same extracted directory with the same profile and variables. The installer intentionally rejects non-empty schemas on a fresh run; after a partial install, inspect the failed stage and existing bundle state and resume manually. Do not blindly rerun the installer, delete schemas, or change the bundle variables to recover. Only resume against the verified, dedicated schemas for this deployment. If the persistent override file already exists, reuse it and the generated App YAML; do not rediscover a different warehouse or overwrite the saved values. The override file is not a credential store; authentication must still be available. If a fresh deployment is needed, use an independent workspace or a separately isolated bundle deployment; do not repoint an existing deployment at new schemas without reviewing its state.
 
 1. Use a Databricks CLI supporting direct deployment, selective deploy, Genie, dashboard and app UC resources (see `databricks.yml`). Authenticate to the destination workspace. Create or reuse the catalog and the two **empty, different** dedicated schemas; the installing identity needs permission to create tables, views and pipelines and to use the selected SQL warehouse. Use the default synthetic mode. Do not deploy into your earlier project's schemas; changed table contracts need fresh schemas. The app requires user authorization with the SQL scope and resource grants.
-2. For a fresh manual installation, set the same namespace defaults and automatically resolve the first listed warehouse unless an explicit ID is already set. Ensure the selected warehouse is authorized for evaluation. Run create commands only for missing objects; verify both schemas are empty before deploying. For recovery, reuse the exact original profile and variables and skip completed stages. Then render Genie and validate:
+2. For a fresh manual installation, set the same namespace defaults and automatically resolve the first listed warehouse unless an explicit ID is already set. Ensure the selected warehouse is authorized for evaluation. Run the SQL bootstrap helper, which creates missing objects and checks that both dedicated schemas are empty before deploying. For recovery, reuse the exact original profile and variables and skip completed stages. Generate the persistent configuration and App YAML before rendering Genie and validating:
    ```bash
-   export BUNDLE_VAR_catalog=hackathon
-   export BUNDLE_VAR_schema=zombiehunter
-   export BUNDLE_VAR_demo_schema=zombiehunter_demo
+   export BUNDLE_VAR_catalog="${BUNDLE_VAR_catalog:-hackathon}"
+   export BUNDLE_VAR_schema="${BUNDLE_VAR_schema:-zombiehunter}"
+   export BUNDLE_VAR_demo_schema="${BUNDLE_VAR_demo_schema:-zombiehunter_demo}"
+   export BUNDLE_VAR_source_mode=synthetic
+   export BUNDLE_VAR_notification_mode=inbox
+   export BUNDLE_VAR_app_name="${BUNDLE_VAR_app_name:-zombiehunter-review}"
    # Automatically discover an existing warehouse unless explicitly configured.
    if [ -z "${BUNDLE_VAR_warehouse_id:-}" ]; then
        BUNDLE_VAR_warehouse_id=$(databricks warehouses list -o json | python -c 'import json,sys; x=json.load(sys.stdin); x=x.get("warehouses",[]) if isinstance(x,dict) else x; print(next((w["id"].strip() for w in (x or []) if isinstance(w,dict) and isinstance(w.get("id"),str) and w["id"].strip()),""))')
@@ -75,14 +91,47 @@ If Bash is unavailable, or an installation stops, use these commands from the sa
    fi
    export BUNDLE_VAR_warehouse_id
    databricks warehouses get "$BUNDLE_VAR_warehouse_id" || exit 1
-   # Only create objects that do not already exist:
-   databricks catalogs create "$BUNDLE_VAR_catalog"
-   databricks schemas create "$BUNDLE_VAR_schema" "$BUNDLE_VAR_catalog"
-   databricks schemas create "$BUNDLE_VAR_demo_schema" "$BUNDLE_VAR_catalog"
-   python scripts/render_genie.py
-   databricks bundle validate -t dev
+   # Create missing namespaces via SQL, and verify they are empty.
+   python scripts/bootstrap_namespace.py || exit 1
+   # Save bundle variables and generate the App runtime configuration.
+   python - <<'PY' || exit 1
+   import json, os
+   from pathlib import Path
+
+   keys = ("catalog", "schema", "demo_schema", "warehouse_id",
+           "source_mode", "notification_mode", "app_name")
+   values = {key: os.environ["BUNDLE_VAR_" + key] for key in keys}
+   path = Path(".databricks/bundle/dev/variable-overrides.json")
+   path.parent.mkdir(parents=True, exist_ok=True)
+   # Do not silently replace a previous deployment's configuration.
+   if path.exists() and json.loads(path.read_text(encoding="utf-8")) != values:
+       raise SystemExit("Existing bundle overrides differ; verify original deployment values.")
+   path.write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
+
+   app_config = {
+       "command": ["streamlit", "run", "app.py"],
+       "env": [
+           {"name": "CATALOG", "value": values["catalog"]},
+           {"name": "SCHEMA", "value": values["schema"]},
+           {"name": "DATABRICKS_WAREHOUSE_ID", "valueFrom": "warehouse"},
+           {"name": "EVIDENCE_LAG_HOURS", "value": "48"},
+       ],
+   }
+   # JSON is valid YAML; use JSON serialization to safely quote values.
+   Path("app/app.yaml").write_text(json.dumps(app_config, indent=2) + "\n", encoding="utf-8")
+   PY
+   python scripts/render_genie.py || exit 1
+   databricks bundle validate -t dev || exit 1
    ```
-   Use `python3` if your system exposes Python under that name.
+   Use `python3` if your system exposes Python under that name. If the SQL Statement Execution API is unavailable but SQL Editor works, an authorized evaluator can manually execute the following statements (substitute the configured names if overridden), then confirm both dedicated schemas contain no tables/views before manually continuing with the configuration-generation block, Genie rendering and bundle validation. Do not skip the check or use an existing business schema.
+   ```sql
+   CREATE CATALOG IF NOT EXISTS hackathon;
+   CREATE SCHEMA IF NOT EXISTS hackathon.zombiehunter;
+   CREATE SCHEMA IF NOT EXISTS hackathon.zombiehunter_demo;
+   SHOW TABLES IN hackathon.zombiehunter;
+   SHOW TABLES IN hackathon.zombiehunter_demo;
+   ```
+   SQL creation uses the same Unity Catalog privileges as other creation mechanisms. It can help when a direct CLI create operation fails due to API or default-storage behavior, but cannot bypass missing permissions or storage requirements. If SQL also fails, ask the organizer to provision the namespace or supply an authorized alternative.
 3. Deploy and run core monitoring first. Staging is necessary because Genie and the app refer to tables created at runtime.
    ```bash
    databricks bundle deploy -t dev --select jobs.refresh --select pipelines.bronze_silver --select pipelines.gold
@@ -108,7 +157,7 @@ If Bash is unavailable, or an installation stops, use these commands from the sa
    # Check the app status in Apps or with: databricks apps get "<app-name>"
    ```
    Open Genie **ZombieHunter**, the optimization dashboard, and the owner app. Share/publish the dashboards only to appropriate users; use viewer credentials, not embedded shared credentials, for sensitive data. The app uses its own service principal for the review queue and audit log, with a verified on-behalf-of-user SQL identity to restrict review actions to the assigned owner. For evidence exploration the viewer needs `USE CATALOG`, `USE SCHEMA`, `SELECT` on the necessary Gold/Silver data and warehouse `CAN USE`. App resource grants are defined in the DAB; if the workspace does not grant them automatically, an authorized installer must grant the app principal `USE CATALOG`, `USE SCHEMA`, `SELECT, MODIFY` on `review_requests`, `SELECT` on `action_history` and warehouse `CAN USE`. Do **not** grant review users direct `MODIFY` on control tables. Group and service-principal owners require a delegated human workflow; unresolved owners are not notified. Do not use a shared service principal as the synthetic demo user unless you configure a matching human-review workflow.
-6. On Windows PowerShell, use the following equivalent configuration before running the same deployment commands above. `databricks auth login --host "<workspace-url>" --profile "<profile-name>"` authenticates a named profile; set `DATABRICKS_CONFIG_PROFILE` or pass `--profile` consistently. Verify with `databricks current-user me`. Keep variables in the same terminal or set them again in each new terminal.
+6. On Windows PowerShell, use the following equivalent configuration before running the same deployment commands above. `databricks auth login --host "<workspace-url>" --profile "<profile-name>"` authenticates a named profile; set `DATABRICKS_CONFIG_PROFILE` or pass `--profile` consistently. Verify with `databricks current-user me`. For a fresh installation only, initialize the variables below; the generated override file persists them for later bundle commands. For recovery, reuse the exact original values and skip completed stages.
    ```powershell
    $env:DATABRICKS_CONFIG_PROFILE = Read-Host "Authenticated CLI profile"
    $env:BUNDLE_VAR_catalog = "hackathon"
@@ -129,12 +178,42 @@ If Bash is unavailable, or an installation stops, use these commands from the sa
    if ($LASTEXITCODE -ne 0) { throw "Selected warehouse cannot be accessed." }
    $env:BUNDLE_VAR_source_mode = "synthetic"
    $env:BUNDLE_VAR_notification_mode = "inbox"
-   # Create the catalog and schemas only if they do not already exist:
-   databricks catalogs create $env:BUNDLE_VAR_catalog
-   databricks schemas create $env:BUNDLE_VAR_schema $env:BUNDLE_VAR_catalog
-   databricks schemas create $env:BUNDLE_VAR_demo_schema $env:BUNDLE_VAR_catalog
+   if (-not $env:BUNDLE_VAR_app_name) { $env:BUNDLE_VAR_app_name = "zombiehunter-review" }
+   # Create missing namespaces via SQL, and verify they are empty.
+   python scripts/bootstrap_namespace.py
+   if ($LASTEXITCODE -ne 0) { throw "Namespace bootstrap failed." }
+   # Save the bundle variables and generate App configuration.
+   @'
+   import json, os
+   from pathlib import Path
+
+   keys = ("catalog", "schema", "demo_schema", "warehouse_id",
+           "source_mode", "notification_mode", "app_name")
+   values = {key: os.environ["BUNDLE_VAR_" + key] for key in keys}
+   path = Path(".databricks/bundle/dev/variable-overrides.json")
+   path.parent.mkdir(parents=True, exist_ok=True)
+   # Do not silently replace a previous deployment's configuration.
+   if path.exists() and json.loads(path.read_text(encoding="utf-8")) != values:
+       raise SystemExit("Existing bundle overrides differ; verify original deployment values.")
+   path.write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
+
+   app_config = {
+       "command": ["streamlit", "run", "app.py"],
+       "env": [
+           {"name": "CATALOG", "value": values["catalog"]},
+           {"name": "SCHEMA", "value": values["schema"]},
+           {"name": "DATABRICKS_WAREHOUSE_ID", "valueFrom": "warehouse"},
+           {"name": "EVIDENCE_LAG_HOURS", "value": "48"},
+       ],
+   }
+   # JSON is valid YAML; use JSON serialization to safely quote values.
+   Path("app/app.yaml").write_text(json.dumps(app_config, indent=2) + "\n", encoding="utf-8")
+   '@ | python -
+   if ($LASTEXITCODE -ne 0) { throw "Configuration generation failed." }
    python scripts/render_genie.py
+   if ($LASTEXITCODE -ne 0) { throw "Genie rendering failed." }
    databricks bundle validate -t dev
+   if ($LASTEXITCODE -ne 0) { throw "Bundle validation failed." }
    ```
 7. Optional local preflight (Python 3.10+):
    ```bash
@@ -143,6 +222,20 @@ If Bash is unavailable, or an installation stops, use these commands from the sa
    ```
    These checks do not need workspace credentials and do not replace `databricks bundle validate` or the runtime jobs.
 8. Review `VALIDATION.sql`, `DEMO_RUNBOOK.md`, `CHANGELOG.md` and `TEST_RESULTS.txt`. Do not start the three pipelines concurrently, especially in Free Edition. Keep the app running for judging (Free Edition may stop it after 24 hours).
+
+### Redeploy only the App after installation
+
+After updating the App code or its runtime configuration, reopen an authenticated terminal in the same project directory. Confirm the saved `.databricks/bundle/dev/variable-overrides.json` exists, the generated `app/app.yaml` contains the intended catalog and schema, and the `warehouse` App resource is attached. Verify `databricks current-user me` is the original deployment identity and that the CLI points to the original workspace. Do not rerun the fresh installer or the SQL bootstrap against populated schemas.
+
+```bash
+databricks bundle validate -t dev
+databricks bundle deploy -t dev --select apps.review_app
+databricks bundle run -t dev review_app
+```
+
+The persisted bundle values eliminate the need to export the catalog, schema and warehouse ID again, provided the same configuration and authentication are available. Check the App logs and verify the owner inbox, dependency explorer and action history interactively. Redeploying only the App does not regenerate the synthetic data. If `KeyError: 'CATALOG'` appears, verify the deployed source contains the generated `app/app.yaml` and that the App has been redeployed from that source. If warehouse resolution fails, verify the named warehouse resource and its grants; do not substitute an unrelated warehouse.
+
+For an already deployed older version without the generated files, recover the original bundle values (including the warehouse ID and App name) from the existing deployment or workspace configuration, export those exact values, and run only the configuration-generation block from the manual instructions. Then redeploy only the App as above. Do not repeat the namespace bootstrap, refresh or demo preparation simply to repair App configuration.
 
 ## Data
 The default setup notebook generates synthetic system-table metadata, lineage, job/pipeline runs, query history and historical billing prices. It includes a shared source, an active chain, an unused running chain, a dormant job, a deleted job, new/protected/unknown assets, cycles, a shared job with one active output, a missing price and a signed billing correction. The synthetic timestamps are relative to execution so 60/90-day policies work immediately. It never reads the real system tables or sends fictional records to an external endpoint. Separately, `demo_prepare` generates actual Delta tables and views, runs disposable notebook jobs and a triggered pipeline with materialized views and a streaming table. Its outputs are small and use fictional sales data. The demo schema marker prevents use of unrelated schemas. The unused business dashboard is deployed but should not be opened during the active-only test. Real assets created today cannot have 90-day historical inactivity; the test modes are intentionally separate.
@@ -155,7 +248,8 @@ The default setup notebook generates synthetic system-table metadata, lineage, j
 5. Follow `DEMO_RUNBOOK.md` for the explicitly approved real pause/rollback cycle on the isolated `demo_pause` job. This is an independent sandbox action, not a claim of historical zombie detection. Never execute general Gold recommendations automatically.
 
 ## Known limits
-- Namespace creation requires destination privileges and managed storage. Existing non-empty target schemas are rejected; no data is removed. Warehouse discovery selects the first listed valid ID, not necessarily the cheapest or most suitable warehouse. Listing/getting a warehouse does not prove all runtime grants; use an explicit authorized warehouse ID if necessary. No warehouse is created automatically.
+- SQL namespace bootstrap requires an accessible SQL Statement Execution API, a working warehouse, destination privileges and managed storage. It waits for each statement and stops on failure. Existing non-empty target schemas are rejected; no data is removed. Warehouse discovery selects the first listed valid ID, not necessarily the cheapest or most suitable warehouse. Listing/getting a warehouse does not prove all runtime grants; use an explicit authorized warehouse ID if necessary. No warehouse is created automatically.
+- The generated bundle override file persists only while the project directory is retained; it does not persist shell exports or authenticate future CLI sessions. The App runtime configuration must be generated before deploying the App. These persistence and App configuration changes require a fresh integration test in the destination workspace.
 - The installer is a convenience wrapper around the documented CLI stages; its syntax and mocked command flow have been checked locally, but it has not been run against a real Databricks workspace. The working predecessor was deployed in the author’s Databricks workspace: core refresh, synthetic assertions, demo preparation and app startup succeeded in supplied logs. See `TEST_RESULTS.txt` for evidence levels. This cleaned archive has been checked locally, not installed in an independent workspace. Run both validation jobs in the destination workspace. CLI/API availability, quotas, SDK versions and app OBO access remain environment-dependent.
 - Live system-table access depends on edition, permissions and region. Use the isolated optional target described in `LIVE_MODE.md` with a new monitoring schema and `source_mode=live`; the graph requires explicit fresh verified coverage in `evidence_coverage`, and storage estimation requires verified `storage_metrics`. The code does not certify coverage from event timestamps. Missing evidence fails closed. Real sample assets are not a way to fabricate historical runs, pricing, or coverage. See `LIVE_MODE.md`.
 - The owner inbox is functional code, not a native email service. Optional webhook delivery sends real live recommendations to a configured, trusted HTTPS routing service which must route to the owner and honor the idempotency key. Free Edition outbound access may block it. Synthetic records never leave the workspace. A 2xx response means gateway acceptance, not confirmed email delivery. Ambiguous attempts are held for reconciliation, not blindly retried.
