@@ -4,7 +4,7 @@
       "name": "recommendations",
       "displayName": "Zombie recommendations",
       "queryLines": [
-        "SELECT asset_name, asset_type, zombie_category, recommended_action, estimated_monthly_savings, cost_currency, cost_quality, source_mode, owner FROM workspace.zombiehunter.optimization_recommendations_gold ORDER BY estimated_monthly_savings DESC NULLS LAST"
+        "SELECT asset_name, asset_type, zombie_category, recommended_action, estimated_monthly_savings, cost_currency, cost_quality, source_mode, owner FROM optimization_recommendations_gold ORDER BY estimated_monthly_savings DESC NULLS LAST"
       ]
     },
     {
@@ -12,13 +12,13 @@
       "displayName": "Asset optimization KPIs",
       "queryLines": [
         "WITH known_cost_currency AS (\n",
-        "SELECT cost_currency FROM workspace.zombiehunter.optimization_recommendations_gold WHERE estimated_monthly_savings IS NOT NULL AND cost_currency IS NOT NULL AND cost_quality <> 'UNAVAILABLE' GROUP BY cost_currency ORDER BY SUM(estimated_monthly_savings) DESC LIMIT 1\n",
+        "SELECT cost_currency FROM optimization_recommendations_gold WHERE estimated_monthly_savings IS NOT NULL AND cost_currency IS NOT NULL AND cost_quality <> 'UNAVAILABLE' GROUP BY cost_currency ORDER BY SUM(estimated_monthly_savings) DESC LIMIT 1\n",
         ")\n",
         "SELECT r.asset_id, r.asset_name, r.asset_type, r.zombie_category, r.recommended_action, r.estimated_monthly_savings, r.cost_currency, r.cost_quality, r.source_mode, r.owner, v.decision,\n",
         "CASE WHEN r.zombie_category IS NOT NULL THEN r.asset_id END AS unused_asset_id,\n",
         "CASE WHEN v.decision = 'PENDING' THEN r.asset_id END AS pending_asset_id,\n",
         "CASE WHEN r.cost_currency = k.cost_currency AND r.cost_quality <> 'UNAVAILABLE' THEN r.estimated_monthly_savings END AS known_monthly_savings\n",
-        "FROM workspace.zombiehunter.optimization_recommendations_gold r LEFT JOIN workspace.zombiehunter.review_status_view v ON r.asset_id = v.asset_id LEFT JOIN known_cost_currency k ON (1=1)"
+        "FROM optimization_recommendations_gold r LEFT JOIN review_status_view v ON r.asset_id = v.asset_id LEFT JOIN known_cost_currency k ON (1=1)"
       ]
     }
   ],
