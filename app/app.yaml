@@ -1,1 +1,14 @@
 command: ["streamlit", "run", "app.py"]
+
+env:
+  - name: CATALOG
+    value: "hackathon"
+
+  - name: SCHEMA
+    value: "zombiehunter"
+
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: warehouse
+
+  - name: EVIDENCE_LAG_HOURS
+    value: "48"
