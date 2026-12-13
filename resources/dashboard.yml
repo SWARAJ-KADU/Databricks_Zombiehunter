@@ -6,3 +6,17 @@ resources:
       file_path: ../src/dashboards/zombiehunter.lvdash.json
       dataset_catalog: ${var.catalog}
       dataset_schema: ${var.schema}
+
+    demo_active_dashboard:
+      display_name: Demo - active sales
+      warehouse_id: ${var.warehouse_id}
+      file_path: ../src/dashboards/demo_active.lvdash.json
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.demo_schema}
+
+    demo_unused_dashboard:
+      display_name: Demo - unused legacy
+      warehouse_id: ${var.warehouse_id}
+      file_path: ../src/dashboards/demo_unused.lvdash.json
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.demo_schema}
