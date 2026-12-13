@@ -1,0 +1,17 @@
+# Place in resources/ (already included by databricks.yml).
+# If a live target already exists in databricks.yml, merge these settings there instead.
+targets:
+  live:
+    mode: development
+    workspace:
+      sync_mode: overwrite
+    variables:
+      source_mode: live
+      notification_mode: inbox
+    resources:
+      dashboards:
+        optimization:
+          display_name: ZombieHunter - Live Monitoring
+          file_path: ../src/dashboards/zombiehunter_live.lvdash.json
+          dataset_catalog: ${var.catalog}
+          dataset_schema: ${var.schema}
