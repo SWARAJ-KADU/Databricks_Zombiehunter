@@ -1,76 +1,4 @@
-#!/usr/bin/env bash
-# First installation of ZombieHunter in a dedicated evaluation workspace.
-# Prerequisites and manual recovery: README.md, Install steps.
-set -Eeuo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-
-stage='preflight'
-trap 'rc=$?; printf "\nInstallation stopped during %s (exit %s). See README.md for manual recovery. No automatic cleanup was performed.\n" "$stage" "$rc" >&2; exit "$rc"' ERR
-fail() { printf 'ERROR [%s]: %s\n' "$stage" "$*" >&2; exit 1; }
-step() { stage="$1"; printf '\n=== %s ===\n' "$stage"; }
-
-if [[ $# -gt 0 ]]; then
-    if [[ $# -eq 1 && $1 == --help ]]; then
-        printf '%s\n' 'Usage: bash installer.sh' 'Authenticate the Databricks CLI first. The installer creates the catalog and two dedicated schemas if missing.' 'Defaults: hackathon.zombiehunter and hackathon.zombiehunter_demo. Override with BUNDLE_VAR_catalog, BUNDLE_VAR_schema, BUNDLE_VAR_demo_schema if needed. Set BUNDLE_VAR_warehouse_id or auto-discover a single visible warehouse.' 'Optional: DATABRICKS_CONFIG_PROFILE and BUNDLE_VAR_app_name. Synthetic mode only.'
-        exit 0
-    fi
-    fail 'Unknown argument; use --help.'
-fi
-command -v databricks >/dev/null || fail 'Install Databricks CLI >= 1.3.0 first.'
-if command -v python3 >/dev/null; then PY=python3; elif command -v python >/dev/null; then PY=python; else fail 'Python 3.10+ is required.'; fi
-"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || fail 'Python 3.10+ is required.'
-version=$(databricks --version)
-"$PY" - "$version" <<'PY' || fail 'Databricks CLI >= 1.3.0 required.'
-import re, sys
-m = re.search(r'\bv?(\d+)\.(\d+)\.(\d+)', sys.argv[1])
-sys.exit(0 if m and tuple(map(int, m.groups())) >= (1, 3, 0) else 1)
-PY
-
-ask() {
-    local name=$1 prompt=$2
-    if [[ -z ${!name:-} ]]; then
-        [[ -t 0 ]] || fail "Set $name in the environment for non-interactive installation."
-        read -r -p "$prompt: " "$name"
-    fi
-    [[ -n ${!name:-} ]] || fail "$name is required."
-    export "$name"
-}
-# Default evaluation namespace; keep the DAB itself portable.
-export BUNDLE_VAR_catalog="${BUNDLE_VAR_catalog:-hackathon}"
-export BUNDLE_VAR_schema="${BUNDLE_VAR_schema:-zombiehunter}"
-export BUNDLE_VAR_demo_schema="${BUNDLE_VAR_demo_schema:-zombiehunter_demo}"
-for value in "$BUNDLE_VAR_catalog" "$BUNDLE_VAR_schema" "$BUNDLE_VAR_demo_schema"; do
-    [[ $value =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail 'Use simple catalog/schema identifiers (letters, digits, underscores; no leading digit).'
-done
-# Unity Catalog identifiers are case insensitive.
-[[ $(printf '%s' "$BUNDLE_VAR_schema" | tr '[:upper:]' '[:lower:]') != $(printf '%s' "$BUNDLE_VAR_demo_schema" | tr '[:upper:]' '[:lower:]') ]] || fail 'Monitoring and demo schemas must differ.'
-[[ ${BUNDLE_VAR_source_mode:-synthetic} == synthetic ]] || fail 'Installer supports synthetic mode only. See LIVE_MODE.md.'
-[[ ${BUNDLE_VAR_notification_mode:-inbox} == inbox ]] || fail 'Installer supports inbox notifications only.'
-# Runtime assertions depend on the original policy and pricing defaults.
-# Reject other environment overrides instead of silently changing them.
-for name in $(compgen -e); do
-    case "$name" in
-        BUNDLE_VAR_catalog|BUNDLE_VAR_schema|BUNDLE_VAR_demo_schema|BUNDLE_VAR_warehouse_id|BUNDLE_VAR_app_name|BUNDLE_VAR_source_mode|BUNDLE_VAR_notification_mode) ;;
-        BUNDLE_VAR_*) fail "Unset $name for the default synthetic evaluation." ;;
-    esac
-done
-export BUNDLE_VAR_source_mode=synthetic BUNDLE_VAR_notification_mode=inbox
-export BUNDLE_VAR_app_name="${BUNDLE_VAR_app_name:-zombiehunter-review}"
-[[ $BUNDLE_VAR_app_name =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail 'Choose a lowercase app name with letters, digits and hyphens.'
-# Local variable overrides could silently alter the synthetic validation policy.
-[[ ! -f .databricks/bundle/dev/variable-overrides.json ]] || fail 'Remove/review the local dev variable-overrides.json before a fresh install.'
-
-# Keep all CLI calls on the same authenticated profile if one was supplied.
-db() {
-    if [[ -n ${DATABRICKS_CONFIG_PROFILE:-} ]]; then
-        databricks --profile "$DATABRICKS_CONFIG_PROFILE" "$@"
-    else
-        databricks "$@"
-    fi
-}
-step 'Verify workspace identity and warehouse'
-db current-user me
-# Honor an evaluator-selected warehouse. Auto-select only if exactly one is visible.
+# No interactive input is required, even if several warehouses exist.
 if [[ -z ${BUNDLE_VAR_warehouse_id:-} ]]; then
     warehouses=$(db warehouses list --output json)
     BUNDLE_VAR_warehouse_id=$(printf '%s' "$warehouses" | "$PY" -c '
@@ -79,12 +7,13 @@ x = json.load(sys.stdin)
 if isinstance(x, dict): x = x.get("warehouses", [])
 if x is None: x = []
 if not isinstance(x, list): sys.exit(2)
-ids = sorted({w["id"] for w in x if isinstance(w, dict) and w.get("id")})
-if len(ids) == 1: print(ids[0])
-')
+print(next((w["id"].strip() for w in x if isinstance(w, dict) and isinstance(w.get("id"), str) and w["id"].strip()), ""))
+') || fail 'Unable to parse SQL warehouse list. Set BUNDLE_VAR_warehouse_id explicitly.'
 fi
-ask BUNDLE_VAR_warehouse_id 'Existing SQL warehouse ID (select an authorized warehouse)'
-db warehouses get "$BUNDLE_VAR_warehouse_id" >/dev/null
+[[ -n ${BUNDLE_VAR_warehouse_id:-} ]] || fail 'No SQL warehouse found. Provide an existing authorized warehouse via BUNDLE_VAR_warehouse_id or ask the organizer to provision one.'
+export BUNDLE_VAR_warehouse_id
+db warehouses get "$BUNDLE_VAR_warehouse_id" >/dev/null || fail 'Selected warehouse cannot be accessed. Set BUNDLE_VAR_warehouse_id to an authorized warehouse.'
+printf 'Selected SQL warehouse ID: %s\n' "$BUNDLE_VAR_warehouse_id"
 
 step 'Create or reuse evaluation catalog and schemas'
 if db catalogs get "$BUNDLE_VAR_catalog" >/dev/null 2>&1; then
